@@ -12,6 +12,7 @@ allocator-api2 = "0.4"
 libghostty-vt = { git = "https://github.com/uzaaft/libghostty-rs", rev = "cd4d497e8c698b27054a677ce19d1bd1a1a4d8bf", default-features = false, features = ["allocator_api"] }
 neko-ghostty = { path = "../ghostty" }
 anyhow = "1"
+crossbeam-channel = "0.5"
 base64 = "0.22"
 futures-util = "0.3"
 hostname = "0.3.1"

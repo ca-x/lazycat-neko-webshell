@@ -139,3 +139,19 @@ test("localizes an invalid Herdr Agent prompt response", async () => {
     tone: "error",
   });
 });
+
+test("keeps the unsent draft with its terminal chat", async () => {
+  const { controller, input, target } = fixture();
+  controller.syncSessionForActiveTarget();
+  controller.updateDraft(input.value);
+  const original = controller.activeSession();
+  target.key = "another-terminal";
+  controller.syncSessionForActiveTarget();
+  assert.equal(controller.activeSession().draft, undefined);
+  target.key = "target-1";
+  controller.syncSessionForActiveTarget();
+  assert.equal(controller.activeSession(), original);
+  assert.equal(original.draft, "Review this diff");
+  await controller.promptHerdrAgent();
+  assert.equal(original.draft, "");
+});

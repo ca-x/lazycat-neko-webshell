@@ -11,13 +11,18 @@ const WHEEL_SWITCH_COOLDOWN_MS = 180;
 
 export function bindTabWheelSwitch(tabList: HTMLElement, options: TabWheelSwitchOptions) {
   let remainder = 0;
-  let lastSwitchAt = 0;
+  let lastSwitchAt = -Infinity;
 
   tabList.addEventListener("wheel", (event) => {
     if (!desktopWheelSwitchEnabled() || options.tabCount() < 2 || !options.canSwitch()) return;
     const target = event.target instanceof Element ? event.target : null;
     if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
 
+    if (event.ctrlKey || event.metaKey || (tabList.scrollWidth > tabList.clientWidth
+      && (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)))) {
+      remainder = 0;
+      return;
+    }
     const delta = dominantWheelDeltaPx(event);
     if (!delta) return;
     event.preventDefault();

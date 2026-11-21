@@ -46,7 +46,9 @@ pub(super) fn render(ui: Ui) -> impl IntoElement {
             text(move || ui.model.with(host_names::active_name))
                 .text_xs()
                 .number_of_lines(1)
-                .max_w(px(160.0)),
+                .min_w(px(0.0))
+                .max_w(px(160.0))
+                .style_when(|| !super::navigation::wide(), |style| style.flex_1()),
         )
         .child(text(move || ui.model.with(status::connection_label)).text_xs())
         .child(when(
@@ -82,7 +84,7 @@ pub(super) fn render(ui: Ui) -> impl IntoElement {
                     )
             },
         ))
-        .child(view().flex_1())
+        .child(when(super::navigation::wide, || view().flex_1()))
         .child(
             text(move || {
                 ui.model.with(|model| {

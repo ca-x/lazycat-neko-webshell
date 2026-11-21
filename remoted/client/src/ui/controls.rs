@@ -11,6 +11,12 @@ pub fn control_size() -> Points {
 
 pub fn tooltip(label: impl IntoReactive<SharedString>) -> impl nsh_core::element::IntoTooltip {
     let label = label.into_reactive();
+    literal_tooltip(move || tr(label.get().as_str()))
+}
+
+pub fn literal_tooltip(
+    label: impl IntoReactive<SharedString>,
+) -> impl nsh_core::element::IntoTooltip {
     nsh_base::tooltip()
         .px_2()
         .py_1()
@@ -19,7 +25,7 @@ pub fn tooltip(label: impl IntoReactive<SharedString>) -> impl nsh_core::element
         .border_1()
         .border_color(move || theme().border)
         .child(
-            text(move || tr(label.get().as_str()))
+            text(label)
                 .text_sm()
                 .text_color(move || theme().popover_foreground),
         )

@@ -139,6 +139,10 @@ export function createAIChatController(deps: AIChatControllerDeps) {
       !store.streaming && activeHerdrAgentTarget()?.interactiveReady,
     ),
     activeSession: () => store.activeSession(),
+    updateDraft(value: string) {
+      const session = store.activeSession();
+      if (session) session.draft = value;
+    },
     ensureSession,
     modelValues: () => store.modelValues(deps.configuredModel(), deps.tr("action.aiFetchModels")),
     removeSessionsForTerminalTargets(targets: AIChatTerminalTarget[]) {
@@ -201,11 +205,17 @@ export function createAIChatController(deps: AIChatControllerDeps) {
         appendSystem(deps.tr("action.aiFetchModels"), "error");
         return;
       }
-      await deps.flushSettings();
       const session = ensureSession(currentModelKey());
+      const submittedValue = input!.value;
+      await deps.flushSettings();
+      if (store.activeSession() !== session || store.streaming) return;
       const contextSnapshot = await deps.terminalContext(session.sendTerminalContext);
-      input!.value = "";
-      resizeAIChatInput(input!);
+      if (store.activeSession() !== session || store.streaming) return;
+      if (session.draft === submittedValue) session.draft = "";
+      if (input!.value === submittedValue) {
+        input!.value = "";
+        resizeAIChatInput(input!);
+      }
       session.messages.push({ role: "user", content: prompt });
       const assistant: AIChatMessage = { role: "assistant", content: "" };
       session.messages.push(assistant);
@@ -252,6 +262,7 @@ export function createAIChatController(deps: AIChatControllerDeps) {
         return;
       }
       const session = ensureSession(currentModelKey());
+      session.draft = "";
       input!.value = "";
       resizeAIChatInput(input!);
       session.messages.push({ role: "user", content: prompt });

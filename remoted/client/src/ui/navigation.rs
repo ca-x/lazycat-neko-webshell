@@ -10,6 +10,21 @@ pub enum Section {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+pub enum TabDirection {
+    Previous,
+    Next,
+}
+
+impl TabDirection {
+    pub fn index(self, current: usize, count: usize) -> usize {
+        match self {
+            Self::Next => (current + 1) % count,
+            Self::Previous => (current + count - 1) % count,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct Presentation {
     composer: bool,
 }
@@ -30,6 +45,12 @@ pub struct Navigation {
     pub sidebar: Signal<bool>,
     pub settings: Signal<bool>,
     pub files: Signal<bool>,
+    /// The tab that owns keyboard navigation while arrows change the active pane.
+    pub focused_tab: Signal<Option<String>>,
+    /// An explicit activation (including reselect) asks the mounted pane to accept typing.
+    pub terminal_focus_request: Signal<Option<String>>,
+    /// Ctrl+PageUp/Down from the active native input adapter.
+    pub step_tab: Signal<Option<TabDirection>>,
     /// The grant is part of the workspace identity; different hosts may reuse IDs.
     pub workspace: Signal<(String, String)>,
     presentations: Signal<HashMap<String, Presentation>>,
@@ -51,6 +72,9 @@ impl Navigation {
             sidebar: signal(true),
             settings: signal(setup),
             files: signal(false),
+            focused_tab: signal(None),
+            terminal_focus_request: signal(None),
+            step_tab: signal(None),
             workspace: signal((String::new(), String::new())),
             presentations: signal(HashMap::new()),
         }

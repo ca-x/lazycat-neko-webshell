@@ -55,16 +55,31 @@ pub fn render(ui: Ui, pane: ReadSignal<Pane>) -> impl IntoElement {
             && !ui.navigation.inline_settings()
             && !ui.navigation.files.get()
     });
-    let local_focus = computed(move || {
+    let can_focus = computed(move || {
         input_enabled.get()
-            && ui.model.with(|model| model.local)
             && !ui.navigation.drawer.get()
             && !pane.with(|pane| ui.navigation.composer_visible(&pane.stream))
     });
     let input_mounted = signal(false);
     effect(move || {
-        if local_focus.get() && input_mounted.get() {
+        let ready = can_focus.get() && input_mounted.get();
+        if ready
+            && ui.model.with_untracked(|model| model.local)
+            && ui.navigation.focused_tab.get_untracked().is_none()
+        {
             reference.focus();
+        }
+    });
+    effect(move || {
+        if ui
+            .navigation
+            .terminal_focus_request
+            .with(|request| pane.with_untracked(|pane| request.as_ref() == Some(&pane.stream)))
+        {
+            if can_focus.get_untracked() && input_mounted.get_untracked() {
+                reference.focus();
+            }
+            ui.navigation.terminal_focus_request.set(None);
         }
     });
     let send_input = move |data: &str| {
@@ -154,6 +169,7 @@ pub fn render(ui: Ui, pane: ReadSignal<Pane>) -> impl IntoElement {
                             input_enabled,
                             input_buffer,
                             send_input,
+                            move |next| ui.navigation.step_tab.set(Some(next)),
                         ))
                         .child(terminal_observer::render_interactive(
                             observer.clone(),

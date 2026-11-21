@@ -47,7 +47,8 @@ function renderUnsupported(state: TerminalTransferToolViewState): string {
 function renderTransferState(state: TerminalTransferToolViewState, disabledAttr: string): string {
   const transfer = state.state;
   const tr = state.tr;
-  const title = statusTitle(transfer.status, tr);
+  const idle = transfer.status === "idle";
+  const title = idle ? readyMessage(state.protocols, tr) : statusTitle(transfer.status, tr);
   const progress = progressPercent(transfer);
   const active = transfer.status === "transferring"
     || transfer.status === "choosing-file"
@@ -58,7 +59,7 @@ function renderTransferState(state: TerminalTransferToolViewState, disabledAttr:
       <span class="terminal-transfer-state-icon"><i data-lucide="${escapeAttr(statusIcon(transfer.status))}"></i></span>
       <div>
         <strong>${escapeHtml(title)}</strong>
-        <p>${escapeHtml(transfer.message || readyMessage(state.protocols, tr))}</p>
+        ${transfer.message && transfer.message !== title ? `<p>${escapeHtml(transfer.message)}</p>` : ""}
       </div>
     </div>
     ${transfer.name || transfer.direction || transfer.protocol ? `
@@ -70,18 +71,18 @@ function renderTransferState(state: TerminalTransferToolViewState, disabledAttr:
         ${typeof transfer.size === "number" ? detailRow(tr("field.zmodemSize"), formatFileSize(transfer.size)) : ""}
       </dl>
     ` : ""}
-    <div class="terminal-transfer-progress" aria-label="${escapeAttr(tr("plugin.terminalTransfer.output"))}">
+    ${idle ? "" : `<div class="terminal-transfer-progress" aria-label="${escapeAttr(tr("plugin.terminalTransfer.output"))}">
       <span style="width:${escapeAttr(String(progress))}%"></span>
     </div>
     <div class="terminal-transfer-progress-text">
-      <span>${escapeHtml(progressText(transfer, state.protocols, tr))}</span>
+      <span>${escapeHtml(progressText(transfer, tr))}</span>
       ${active ? `
         <button class="command-button danger" type="button" data-terminal-transfer-action="cancel" ${disabledAttr}>
           <i data-lucide="x"></i>
           <span>${escapeHtml(tr("action.zmodemCancel"))}</span>
         </button>
       ` : ""}
-    </div>
+    </div>`}
   `;
 }
 
@@ -123,8 +124,7 @@ function progressPercent(state: TerminalTransferState): number {
   return Math.max(0, Math.min(100, Math.round((state.transferred / state.size) * 100)));
 }
 
-function progressText(state: TerminalTransferState, protocols: TerminalTransferProtocolSupport, tr: Translate): string {
-  if (state.status === "idle") return readyMessage(protocols, tr);
+function progressText(state: TerminalTransferState, tr: Translate): string {
   if (state.protocol === "trzsz" && state.status === "transferring") return tr("status.trzszProgressInTerminal");
   if (typeof state.transferred !== "number") return state.message || statusTitle(state.status, tr);
   const transferred = formatFileSize(state.transferred);

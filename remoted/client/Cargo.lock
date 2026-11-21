@@ -3160,7 +3160,7 @@ dependencies = [
 
 [[package]]
 name = "neko-remoted-client"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "anyhow",
  "directories",
@@ -3234,6 +3234,7 @@ dependencies = [
  "allocator-api2",
  "anyhow",
  "base64 0.22.1",
+ "crossbeam-channel",
  "futures-util",
  "hostname",
  "libghostty-vt",

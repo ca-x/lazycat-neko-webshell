@@ -4,7 +4,7 @@
 //! on_change(final value) before Composition { composing: false, text: "" }.
 //! Roll over only committed values. App-owned native generations identify a
 //! reset even if it races with another edit; no per-keystroke history is kept.
-use super::super::terminal_surface::Buffer;
+use super::super::{navigation::TabDirection, terminal_surface::Buffer};
 use crate::preferences::{current_context, tr};
 use nsh_base::input;
 use nsh_core::prelude::*;
@@ -106,6 +106,7 @@ pub(super) fn render(
     enabled: Memo<bool>,
     buffer: Buffer,
     send: impl Fn(&str) + 'static,
+    step_tab: impl Fn(TabDirection) + Copy + 'static,
 ) -> impl IntoElement {
     let appearance = current_context();
     let adapter = Adapter {
@@ -122,6 +123,21 @@ pub(super) fn render(
     effect(move || {
         if !key.focused.get() || !key.enabled.get() || key.composing.get() {
             return;
+        }
+        if os().is_desktop() {
+            for (stroke, direction) in [
+                ("ctrl+pageup", TabDirection::Previous),
+                ("ctrl+pagedown", TabDirection::Next),
+            ] {
+                on_key_with(
+                    stroke,
+                    KeyOptions {
+                        when: nsh_core::keymap::When::Always,
+                        ..Default::default()
+                    },
+                    move |_| step_tab(direction),
+                );
+            }
         }
         for (stroke, bytes) in keys::bindings(apple_keys()) {
             let key = key.clone();

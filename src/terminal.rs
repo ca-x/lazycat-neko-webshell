@@ -1308,19 +1308,15 @@ async fn handle_agent_frame(
 ) -> anyhow::Result<bool> {
     match frame.r#type.as_ref().and_then(buffa::EnumValue::as_known) {
         Some(AgentFrameType::AGENT_FRAME_TYPE_BINARY) => {
-            if send_terminal_message_with_policy(
-                sender,
-                Message::Binary(frame.payload.unwrap_or_default().into()),
-                true,
-            )
-            .await
-            .is_err()
-            {
-                return Ok(false);
-            }
+            let data = frame.payload.unwrap_or_default().into();
             if let Some(sequence) = frame.sequence.and_then(|value| u64::try_from(value).ok()) {
-                send_control(sender, &TerminalServerMessage::OutputSequence { sequence }).await?;
+                return send_output_frame(sender, &OutputFrame { sequence, data }).await;
             }
+            return Ok(
+                send_terminal_message_with_policy(sender, Message::Binary(data), true)
+                    .await
+                    .is_ok(),
+            );
         }
         Some(AgentFrameType::AGENT_FRAME_TYPE_TEXT) if frame.control.is_set() => {
             return handle_agent_control_frame(sender, target, frame).await;
@@ -1790,7 +1786,7 @@ async fn handle_terminal_event(
             if frame.sequence <= *last_sent_sequence {
                 return Ok(true);
             }
-            if !send_output_frame(sender, &frame, true).await? {
+            if !send_output_frame(sender, &frame).await? {
                 return Ok(false);
             }
             *last_sent_sequence = frame.sequence;
@@ -1889,7 +1885,7 @@ async fn send_replay_snapshot(
     );
     let mut last_sent_sequence = last_sequence;
     for frame in frames {
-        if !send_output_frame(sender, &frame, bounded_send).await? {
+        if !send_output_frame(sender, &frame).await? {
             return Ok(None);
         }
         last_sent_sequence = last_sent_sequence.max(frame.sequence);
@@ -1971,7 +1967,7 @@ async fn send_replay_snapshot_for_target(
     );
     let mut last_sent_sequence = last_sequence;
     for frame in frames {
-        if !send_output_frame(sender, &frame, true).await? {
+        if !send_output_frame(sender, &frame).await? {
             return Ok(None);
         }
         last_sent_sequence = last_sent_sequence.max(frame.sequence);
@@ -2493,7 +2489,6 @@ async fn send_nonretryable_terminal_error_with_policy(
 async fn send_output_frame(
     sender: &mut TerminalSender,
     frame: &OutputFrame,
-    _bounded: bool,
 ) -> anyhow::Result<bool> {
     let sequence = serde_json::to_string(&TerminalServerMessage::OutputSequence {
         sequence: frame.sequence,
@@ -2997,6 +2992,71 @@ mod tests {
     use crate::agent_protocol::{binary_frame_with_sequence, process_exit_frame};
     use crate::proto::lazycat::webshell::v1::{AgentPaneState, AgentTabState, AgentWorkspaceState};
     use crate::terminal_manager::OutputSnapshot;
+
+    #[tokio::test]
+    async fn agent_binary_output_preserves_optional_sequence_on_browser_socket() {
+        use axum::{Router, extract::ws::WebSocketUpgrade, routing::get};
+        use futures::StreamExt as _;
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let app = Router::new().route(
+            "/",
+            get(|upgrade: WebSocketUpgrade| async {
+                upgrade.on_upgrade(|socket| async {
+                    let mut sender = socket.split().0;
+                    let target = super::AgentTerminalAttachTarget {
+                        selector: "test".into(),
+                        username: "test".into(),
+                        pane_id: None,
+                        cols: 80,
+                        rows: 24,
+                        replay_after: 0,
+                        output_limit: 1024,
+                        control: super::TerminalControlGuard {
+                            enabled: false,
+                            session_id: "test".into(),
+                            connection_id: "test".into(),
+                            controller_on_attach: false,
+                        },
+                        client_reply_authority: ClientReplyAuthority::Server,
+                    };
+                    for sequence in [None, Some(21), Some(22)] {
+                        let mut frame = binary_frame_with_sequence([0, 255, 27], 0);
+                        frame.sequence = sequence;
+                        assert!(
+                            super::handle_agent_frame(&mut sender, &target, frame)
+                                .await
+                                .unwrap()
+                        );
+                    }
+                })
+            }),
+        );
+        let server = tokio::spawn(axum::serve(listener, app).into_future());
+        let (mut client, _) = tokio_tungstenite::connect_async(format!("ws://{address}"))
+            .await
+            .unwrap();
+        tokio::time::timeout(Duration::from_secs(2), async {
+            for sequence in [None, Some(21), Some(22)] {
+                let data = client.next().await.unwrap().unwrap();
+                assert!(data.is_binary());
+                assert_eq!(&data.into_data()[..], [0, 255, 27]);
+                if let Some(sequence) = sequence {
+                    let control = client.next().await.unwrap().unwrap();
+                    let value: serde_json::Value =
+                        serde_json::from_str(control.to_text().unwrap()).unwrap();
+                    assert_eq!(
+                        value,
+                        serde_json::json!({"type":"output-sequence","sequence":sequence})
+                    );
+                }
+            }
+        })
+        .await
+        .unwrap();
+        server.abort();
+    }
 
     #[test]
     fn validates_origin_host_match() {

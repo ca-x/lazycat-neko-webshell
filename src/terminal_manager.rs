@@ -907,7 +907,7 @@ fn prune_output_buffer(inner: &mut OutputBufferInner) {
 }
 
 fn output_history_line_count(data: &[u8]) -> usize {
-    data.iter().filter(|byte| matches!(byte, b'\n')).count()
+    memchr::memchr_iter(b'\n', data).count()
 }
 
 #[derive(Clone)]

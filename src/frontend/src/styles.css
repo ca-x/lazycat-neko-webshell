@@ -364,10 +364,6 @@ textarea:focus-visible {
   max-width: min(260px, 38vw);
 }
 
-.tab.active.named {
-  max-width: min(520px, 60vw);
-}
-
 .tab.pinned {
   width: 46px;
   min-width: 46px;
@@ -530,13 +526,21 @@ textarea:focus-visible {
   line-height: 1;
 }
 
-.tab.active.named .tab-title {
-  max-width: calc(min(520px, 60vw) - 72px);
-}
-
 .tab:not(.named) .tab-title {
   min-width: 1.4ch;
   text-align: center;
+}
+
+.tab-source {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 38%;
+  padding-right: 5px;
+  border-right: 1px solid var(--tab-divider);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 12px/1 var(--font-sans);
 }
 
 .tab-pin-glyph {
@@ -699,6 +703,68 @@ textarea:focus-visible {
 
 .tab-close::after {
   inset: 0;
+}
+
+/* Selection and inline edits share the same horizontal allocation. */
+.webshell[data-tab-layout="horizontal"] .tab-list {
+  align-items: center;
+  overscroll-behavior-x: contain;
+}
+
+.webshell[data-tab-layout="horizontal"] .tab:not(.pinned) {
+  flex: 0 1 200px;
+  width: 200px;
+  min-width: 140px;
+  max-width: 200px;
+}
+
+.webshell[data-tab-layout="horizontal"] .tab {
+  height: calc(100% - 6px);
+  padding: 0 2px;
+}
+
+.webshell[data-tab-layout="horizontal"] .tab::after,
+.webshell[data-tab-layout="horizontal"] .tab.active::before {
+  display: none;
+}
+
+.webshell[data-tab-layout="horizontal"] .tab-main {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 0 28px 0 9px;
+  border-radius: 8px;
+}
+
+.tab-main:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.webshell[data-tab-layout="horizontal"] .tab-title {
+  max-width: 100%;
+  font-family: var(--font-sans);
+  font-weight: 500;
+}
+
+.webshell[data-tab-layout="horizontal"] .tab-close {
+  right: 5px;
+  width: 20px;
+  height: 20px;
+}
+
+.webshell[data-tab-layout="horizontal"] .tab.pinned {
+  flex: 0 0 64px;
+  min-width: 64px;
+  max-width: 64px;
+}
+
+.webshell[data-tab-layout="horizontal"] .tab.pinned .tab-main {
+  gap: 3px;
+  padding: 0 25px 0 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab, .tab-main { transition: none; }
 }
 
 .webshell[data-tab-layout="vertical"] .tab-add {
@@ -3597,7 +3663,7 @@ textarea:focus-visible {
 
 .ssh-profile-row-shell {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 34px;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: stretch;
   gap: 6px;
   min-width: 0;
@@ -3692,10 +3758,13 @@ textarea:focus-visible {
 }
 
 .ssh-profile-open {
-  width: 34px;
-  min-width: 34px;
+  width: 44px;
   height: auto;
-  min-height: 34px;
+  min-height: 44px;
+}
+
+.ssh-profile-open::after {
+  inset: 0;
 }
 
 .ssh-profile-open svg {
@@ -4085,26 +4154,27 @@ textarea:focus-visible {
   display: none;
 }
 
-.shortcut-help {
-  position: fixed;
-  inset: 0;
-  z-index: 86;
-  display: grid;
-  place-items: center;
-  padding: 18px;
-  background: var(--overlay-scrim);
-  backdrop-filter: blur(8px);
-}
-
+.shortcut-help,
 .about-dialog-shell {
   position: fixed;
   inset: 0;
-  z-index: 86;
   display: grid;
   place-items: center;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
   padding: 18px;
+  border: 0;
   background: var(--overlay-scrim);
+  color: var(--text);
   backdrop-filter: blur(8px);
+}
+
+.shortcut-help::backdrop,
+.about-dialog-shell::backdrop {
+  background: transparent;
 }
 
 .about-dialog {
@@ -4600,6 +4670,7 @@ textarea {
 }
 
 input[type="range"] {
+  margin-inline: 0;
   accent-color: var(--accent);
 }
 

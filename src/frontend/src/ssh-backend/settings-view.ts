@@ -96,10 +96,6 @@ export function renderSshProfileSettingsView(state: SshProfileSettingsViewState)
   const tr = state.tr;
   return `
     <div class="settings-section-head">
-      <div>
-        <div class="settings-group-title">${escapeHtml(tr("sshSettings.title"))}</div>
-        <p class="settings-help">${escapeHtml(tr("sshSettings.help"))}</p>
-      </div>
       <button class="icon-button" type="button" data-ssh-profile-action="refresh" aria-label="${escapeAttr(tr("sshSettings.refreshHosts"))}" title="${escapeAttr(tr("sshSettings.refreshHosts"))}" ${busy}>
         <i data-lucide="refresh-cw"></i>
       </button>

@@ -2334,7 +2334,7 @@ dependencies = [
 
 [[package]]
 name = "lazycat-neko-webshell"
-version = "0.15.2"
+version = "0.15.3"
 dependencies = [
  "anyhow",
  "async-openai",
@@ -2354,6 +2354,7 @@ dependencies = [
  "http-body",
  "libc",
  "lzc-sdk",
+ "memchr",
  "mime_guess",
  "neko-hc-client",
  "neko-herdr-socket-bridge",

@@ -153,9 +153,9 @@ export type ShellElements = {
   debugMode: HTMLInputElement;
   performanceMeterEnabled: HTMLInputElement;
   shortcutHelpButton: HTMLButtonElement;
-  shortcutHelp: HTMLDivElement;
+  shortcutHelp: HTMLDialogElement;
   shortcutHelpClose: HTMLButtonElement;
-  aboutDialog: HTMLDivElement;
+  aboutDialog: HTMLDialogElement;
   aboutClose: HTMLButtonElement;
   terminalControlOverlay: HTMLDivElement;
   fitTerminal: HTMLButtonElement;
@@ -166,7 +166,7 @@ export function renderShell(app: HTMLElement): ShellElements {
     <main class="webshell" id="webshell" aria-label="Neko Webshell workspace" data-i18n-aria="app.title">
       <header class="topbar" aria-label="Terminal controls" data-i18n-aria="app.title">
         <div class="tabs-shell">
-          <div id="tabList" class="tab-list" role="tablist" aria-label="Terminal tabs" data-i18n-aria="action.newTab"></div>
+          <div id="tabList" class="tab-list" role="tablist" aria-label="Terminal tabs" data-i18n-aria="section.terminalTabs"></div>
           <div class="new-tab-shell" id="newTabShell">
             <button class="tab-add" id="newTabButton" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="New terminal tab" title="New terminal tab" data-i18n-aria="action.newTab" data-i18n-title="action.newTab">
               <i data-lucide="plus"></i>
@@ -198,11 +198,11 @@ export function renderShell(app: HTMLElement): ShellElements {
             <button class="icon-button" id="shortcutHelpButton" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Keyboard shortcuts" title="Keyboard shortcuts" data-i18n-aria="action.shortcutHelp" data-i18n-title="action.shortcutHelp">
               <i data-lucide="keyboard"></i>
             </button>
-            <div class="shortcut-help" id="shortcutHelp" hidden>
-              <div class="shortcut-help-dialog" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" data-i18n-aria="action.shortcutHelp">
+            <dialog class="shortcut-help" id="shortcutHelp" data-dialog-keys aria-label="Keyboard shortcuts" data-i18n-aria="action.shortcutHelp" hidden>
+              <div class="shortcut-help-dialog">
                 <div class="shortcut-help-head">
                   <strong data-i18n="section.shortcuts">Shortcuts</strong>
-                  <button class="icon-button" id="shortcutHelpClose" type="button" aria-label="Close settings" title="Close settings" data-i18n-aria="action.closeSettings" data-i18n-title="action.closeSettings">
+                  <button class="icon-button" id="shortcutHelpClose" type="button" aria-label="Close" title="Close" data-i18n-aria="action.close" data-i18n-title="action.close">
                     <i data-lucide="x"></i>
                   </button>
                 </div>
@@ -230,7 +230,7 @@ export function renderShell(app: HTMLElement): ShellElements {
                   </section>
                 </div>
               </div>
-            </div>
+            </dialog>
           </div>
           <div class="notifications-shell" id="notificationsShell" hidden>
             <button class="icon-button notification-button" id="notificationsButton" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Notifications" title="Notifications" data-i18n-aria="section.notifications" data-i18n-title="section.notifications">
@@ -297,7 +297,7 @@ export function renderShell(app: HTMLElement): ShellElements {
       </section>
 
       <div class="notification-modal" id="notificationModal" hidden>
-        <div class="notification-modal-dialog" role="dialog" aria-modal="true" aria-label="Notification" data-i18n-aria="section.notifications">
+        <div class="notification-modal-dialog" data-dialog-keys role="dialog" aria-modal="true" aria-label="Notification" data-i18n-aria="section.notifications">
           <div id="notificationModalBody"></div>
         </div>
       </div>
@@ -562,9 +562,9 @@ export function renderShell(app: HTMLElement): ShellElements {
     debugMode: qs<HTMLInputElement>("#debugMode"),
     performanceMeterEnabled: qs<HTMLInputElement>("#performanceMeterEnabled"),
     shortcutHelpButton: qs<HTMLButtonElement>("#shortcutHelpButton"),
-    shortcutHelp: qs<HTMLDivElement>("#shortcutHelp"),
+    shortcutHelp: qs<HTMLDialogElement>("#shortcutHelp"),
     shortcutHelpClose: qs<HTMLButtonElement>("#shortcutHelpClose"),
-    aboutDialog: qs<HTMLDivElement>("#aboutDialog"),
+    aboutDialog: qs<HTMLDialogElement>("#aboutDialog"),
     aboutClose: qs<HTMLButtonElement>("#aboutClose"),
     terminalControlOverlay: qs<HTMLDivElement>("#terminalControlOverlay"),
     fitTerminal: qs<HTMLButtonElement>("#fitTerminal"),

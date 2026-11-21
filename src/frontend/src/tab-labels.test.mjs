@@ -11,14 +11,15 @@ test("shows local source context on the active tab", () => {
     terminalName: "Herdr",
     terminalHasText: true,
   }), {
-    displayName: "Neko Webshell · Herdr",
+    sourcePrefix: "Neko Webshell",
+    displayName: "Herdr",
     title: "Neko Webshell · Herdr",
     iconOnly: false,
     named: true,
   });
 });
 
-test("keeps inactive remote tabs icon-only with contextual accessibility text", () => {
+test("keeps remote identity and contextual text visible on inactive tabs", () => {
   assert.deepEqual(tabLabelPresentation({
     active: false,
     remote: true,
@@ -27,10 +28,11 @@ test("keeps inactive remote tabs icon-only with contextual accessibility text", 
     terminalName: "Herdr",
     terminalHasText: true,
   }), {
+    sourcePrefix: "MacBook Pro",
     displayName: "Herdr",
     title: "MacBook Pro · Herdr",
-    iconOnly: true,
-    named: false,
+    iconOnly: false,
+    named: true,
   });
 });
 
@@ -44,7 +46,8 @@ test("shows the instance name on inactive tabs in combined multi-instance mode",
     terminalName: "Herdr",
     terminalHasText: true,
   });
-  assert.equal(presentation.displayName, "Alpha · Herdr");
+  assert.equal(presentation.sourcePrefix, "Alpha");
+  assert.equal(presentation.displayName, "Herdr");
   assert.equal(presentation.named, true);
 });
 
@@ -57,7 +60,8 @@ test("shows remote source context on the active tab", () => {
     terminalName: "Herdr",
     terminalHasText: true,
   }), {
-    displayName: "MacBook Pro · Herdr",
+    sourcePrefix: "MacBook Pro",
+    displayName: "Herdr",
     title: "MacBook Pro · Herdr",
     iconOnly: false,
     named: true,

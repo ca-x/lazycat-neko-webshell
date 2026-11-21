@@ -1,3 +1,4 @@
+import { revealTerminalTab } from "./terminal-tab-navigation.ts";
 import type { SessionBackendId, Tone } from "./types";
 import { escapeAttr, escapeHtml } from "./utils.ts";
 import type { ProgramStatusPresentation } from "./program-status.ts";
@@ -11,6 +12,7 @@ export type NewTabMenuItem = {
 
 export type TabViewItem = {
   programStatus?: ProgramStatusPresentation;
+  sourcePrefix?: string;
   id: string;
   active: boolean;
   renaming: boolean;
@@ -60,21 +62,25 @@ export function renderTabsView(items: TabViewItem[], labels: TabViewLabels): str
 
 export function syncTabsView(container: HTMLElement, items: TabViewItem[], labels: TabViewLabels): SyncTabsViewResult {
   const labelsSignature = tabLabelsSignature(labels);
-  if (shouldRenderTabs(container, items, labelsSignature)) {
+  const selectedId = items.find((tab) => tab.active)?.id;
+  const rendered = shouldRenderTabs(container, items, labelsSignature);
+  if (rendered) {
     container.innerHTML = renderTabsView(items, labels);
     container.dataset.tabLabelsSignature = labelsSignature;
-    return {
-      rendered: true,
-      renameInputs: Array.from(container.querySelectorAll<HTMLInputElement>(".tab-rename[data-rename-tab]")),
-    };
+  } else {
+    const elements = tabElements(container);
+    items.forEach((item, index) => patchTabElement(elements[index], item, labels));
   }
 
-  container.dataset.tabLabelsSignature = labelsSignature;
-  if (!items.length) return { rendered: false, renameInputs: [] };
-
-  const elements = tabElements(container);
-  items.forEach((item, index) => patchTabElement(elements[index], item, labels));
-  return { rendered: false, renameInputs: [] };
+  if (selectedId && selectedId !== container.dataset.selectedTab) {
+    const selected = container.querySelector<HTMLElement>(".tab.active");
+    if (selected) revealTerminalTab(container, selected);
+  }
+  container.dataset.selectedTab = selectedId ?? "";
+  return {
+    rendered,
+    renameInputs: rendered ? Array.from(container.querySelectorAll<HTMLInputElement>(".tab-rename[data-rename-tab]")) : [],
+  };
 }
 
 function renderTabView(tab: TabViewItem, labels: TabViewLabels): string {
@@ -87,29 +93,29 @@ function renderTabView(tab: TabViewItem, labels: TabViewLabels): string {
       ? icon
       : tab.pinned
       ? `<span class="tab-pin-glyph" aria-hidden="true">${escapeHtml(tab.pinnedGlyph)}</span>`
-      : `${icon}<span class="tab-title">${escapeHtml(tab.displayName)}</span>`;
+      : `${icon}<span class="tab-source" ${tab.sourcePrefix ? "" : "hidden"}>${escapeHtml(tab.sourcePrefix ?? "")}</span><span class="tab-title">${escapeHtml(tab.displayName)}</span>`;
   const pinLabel = tab.pinned ? labels.unpin : labels.pin;
   return `
       <div class="tab ${tab.active ? "active" : ""} ${tab.named ? "named" : ""} ${tab.pinned ? "pinned" : ""} ${tab.iconOnly ? "icon-only" : ""}" data-tab-view-id="${escapeAttr(tab.id)}" data-tab-structure="${escapeAttr(tabStructureSignature(tab))}">
-        <div class="tab-main" id="tab-${escapeAttr(tab.id)}" role="tab" tabindex="0" aria-selected="${tab.active}" aria-label="${escapeAttr(tab.title)}" data-tab-id="${escapeAttr(tab.id)}" data-program-status-pane="${escapeAttr(tab.programStatus?.paneId ?? "")}" title="${escapeAttr(tab.title)}">
+        <div class="tab-main" id="tab-${escapeAttr(tab.id)}" role="tab" tabindex="${tab.active ? 0 : -1}" aria-selected="${tab.active}" aria-label="${escapeAttr(tab.title)}" data-tab-id="${escapeAttr(tab.id)}" data-program-status-pane="${escapeAttr(tab.programStatus?.paneId ?? "")}" title="${escapeAttr(tab.title)}">
           <span class="tab-status" data-tone="${tab.tone}" ${tab.programStatus ? "hidden" : ""}></span>
           ${renderProgramStatusView(tab.programStatus)}
           ${label}
         </div>
         <div class="tab-pin-actions" aria-label="${escapeAttr(pinLabel)}">
           ${tab.pinned ? `
-            <button class="tab-pin-move" data-move-pinned-tab="${escapeAttr(tab.id)}" data-direction="-1" type="button" aria-label="${escapeAttr(labels.movePinnedPrevious)}" title="${escapeAttr(labels.movePinnedPrevious)}" ${tab.canMovePinnedPrevious ? "" : "disabled"}>
+            <button class="tab-pin-move" data-move-pinned-tab="${escapeAttr(tab.id)}" data-direction="-1" tabindex="${tab.active ? 0 : -1}" type="button" aria-label="${escapeAttr(labels.movePinnedPrevious)}" title="${escapeAttr(labels.movePinnedPrevious)}" ${tab.canMovePinnedPrevious ? "" : "disabled"}>
               <i data-lucide="chevron-left"></i>
             </button>
-            <button class="tab-pin-move" data-move-pinned-tab="${escapeAttr(tab.id)}" data-direction="1" type="button" aria-label="${escapeAttr(labels.movePinnedNext)}" title="${escapeAttr(labels.movePinnedNext)}" ${tab.canMovePinnedNext ? "" : "disabled"}>
+            <button class="tab-pin-move" data-move-pinned-tab="${escapeAttr(tab.id)}" data-direction="1" tabindex="${tab.active ? 0 : -1}" type="button" aria-label="${escapeAttr(labels.movePinnedNext)}" title="${escapeAttr(labels.movePinnedNext)}" ${tab.canMovePinnedNext ? "" : "disabled"}>
               <i data-lucide="chevron-right"></i>
             </button>
           ` : ""}
-          <button class="tab-pin-toggle" data-pin-tab="${escapeAttr(tab.id)}" type="button" aria-label="${escapeAttr(pinLabel)}" title="${escapeAttr(pinLabel)}" aria-pressed="${tab.pinned}">
+          <button class="tab-pin-toggle" tabindex="${tab.active ? 0 : -1}" data-pin-tab="${escapeAttr(tab.id)}" type="button" aria-label="${escapeAttr(pinLabel)}" title="${escapeAttr(pinLabel)}" aria-pressed="${tab.pinned}">
             <i data-lucide="${tab.pinned ? "pin-off" : "pin"}"></i>
           </button>
         </div>
-        <button class="tab-close" data-close-tab="${escapeAttr(tab.id)}" type="button" aria-label="${escapeAttr(labels.close)}" title="${escapeAttr(labels.close)}">
+        <button class="tab-close" tabindex="${tab.active ? 0 : -1}" data-close-tab="${escapeAttr(tab.id)}" type="button" aria-label="${escapeAttr(labels.close)}" title="${escapeAttr(labels.close)}">
           <i data-lucide="x"></i>
         </button>
       </div>
@@ -141,6 +147,7 @@ function patchTabElement(element: HTMLElement | undefined, tab: TabViewItem, lab
   const main = element.querySelector<HTMLElement>(".tab-main[data-tab-id]");
   if (main) {
     setAttribute(main, "id", `tab-${tab.id}`);
+    setAttribute(main, "tabindex", tab.active ? "0" : "-1");
     setAttribute(main, "aria-selected", String(tab.active));
     setAttribute(main, "aria-label", tab.title);
     setAttribute(main, "title", tab.title);
@@ -152,6 +159,11 @@ function patchTabElement(element: HTMLElement | undefined, tab: TabViewItem, lab
   if (status) { status.dataset.tone = tab.tone; status.hidden = Boolean(tab.programStatus); }
   syncProgramStatusView(element, tab.programStatus);
 
+  const source = element.querySelector<HTMLElement>(".tab-source");
+  if (source) {
+    source.hidden = !tab.sourcePrefix;
+    if (source.textContent !== (tab.sourcePrefix ?? "")) source.textContent = tab.sourcePrefix ?? "";
+  }
   const title = element.querySelector<HTMLElement>(".tab-title");
   if (title && title.textContent !== tab.displayName) title.textContent = tab.displayName;
 
@@ -170,6 +182,9 @@ function patchTabElement(element: HTMLElement | undefined, tab: TabViewItem, lab
     }
   }
 
+  element.querySelectorAll<HTMLButtonElement>("button").forEach((button) => {
+    setAttribute(button, "tabindex", tab.active ? "0" : "-1");
+  });
   const pinLabel = tab.pinned ? labels.unpin : labels.pin;
   const pinActions = element.querySelector<HTMLElement>(".tab-pin-actions");
   if (pinActions) setAttribute(pinActions, "aria-label", pinLabel);

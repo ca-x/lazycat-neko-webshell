@@ -36,7 +36,7 @@ const input = () => browser.waitFor('Boolean(document.querySelector("dialog[open
 try {
   await server.listen();
   await browser.open(`http://127.0.0.1:${server.httpServer.address().port}/__secret-file-fixture.html`);
-  await browser.waitFor("qa.ready");
+  await browser.waitFor("window.qa?.ready");
   await browser.command(["set", "viewport", "1280", "850"]);
   // Like a fresh app load, the plugin list is unknown until tools/settings open.
   for (const backend of ["webshell", "herdr"]) {
@@ -112,13 +112,16 @@ try {
   await evaluate("document.execCommand=qa.originalExec;qa.copyFail=false");
   await close();
 
-  // A permanent icon, not an operations-page shortcut, opens the mobile sheet.
+  // Open the labeled action from the expanded mobile Tools page.
   await browser.command(["set", "viewport", "390", "844"]);
-  await browser.command(["click", ".mobile-secret-file-button"]);
+  await browser.command(["click", "[data-mobile-action=toggle-expanded-keyboard]"]);
+  await browser.command(["click", "[data-mobile-page=ops]"]);
+  const mobileAction = "[data-mobile-action=secret-file]";
+  assert.ok(await evaluate(`document.querySelector("${mobileAction}").textContent.trim()`));
+  assert.ok(await evaluate(`document.querySelector("${mobileAction}").offsetWidth >= 40`));
+  await browser.command(["click", mobileAction]);
   await confirmSaved();
   assert.equal(await evaluate("qa.restoredKeyboard"), 0);
-  assert.equal(await evaluate('document.querySelector(".mobile-secret-file-button").textContent.trim()'), "");
-  assert.equal(await evaluate('document.querySelector(".mobile-secret-file-button").offsetWidth >= 40'), true);
   await browser.command(["wait", "300"]);
   await browser.screenshot(path.join(artifacts, "mobile.png"));
   await clickText("删除文件");

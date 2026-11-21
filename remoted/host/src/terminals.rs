@@ -81,7 +81,7 @@ impl ChildKiller for TerminationRequest {
 struct Terminal {
     name: String,
     shared: Arc<Shared>,
-    io: blocking::SyncSender<IoCommand>,
+    io: crossbeam_channel::Sender<IoCommand>,
     killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
     exited: watch::Receiver<Option<std::result::Result<i32, String>>>,
 }
@@ -739,7 +739,7 @@ fn spawn_terminal(
         }),
         ..Shared::default()
     });
-    let (io, commands) = blocking::sync_channel(IO_QUEUE);
+    let (io, commands) = crossbeam_channel::bounded(IO_QUEUE);
     let (exit_tx, exited) = watch::channel(None);
     let terminal = Terminal {
         name,
@@ -748,7 +748,7 @@ fn spawn_terminal(
         killer: Mutex::new(killer),
         exited,
     };
-    let (output, chunks) = blocking::sync_channel(IO_QUEUE);
+    let (output, chunks) = crossbeam_channel::bounded(IO_QUEUE);
     thread::Builder::new()
         .name("native-pty-output".into())
         .spawn(move || {
@@ -923,6 +923,38 @@ mod tests {
         {
             format!("echo {marker}\r").into_bytes()
         }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    #[ignore = "manual real-shell input-to-output latency measurement"]
+    async fn measure_interactive_shell_latency() {
+        let shell = Shell::new().await;
+        let (attachment, mut events) = shell.attach("local", false).await;
+        shell
+            .registry
+            .control(&attachment.stream, "local", true)
+            .unwrap();
+        let mut elapsed = Vec::new();
+        for n in 0..101 {
+            let marker = format!("measurement-{n}");
+            let started = std::time::Instant::now();
+            shell
+                .registry
+                .input(&attachment.stream, "local", print_command(&marker))
+                .await
+                .unwrap();
+            output_line(&mut events, &marker).await;
+            if n > 0 {
+                elapsed.push(started.elapsed().as_micros());
+            }
+        }
+        elapsed.sort_unstable();
+        println!(
+            "native real PTY us p50={} p95={} max={}",
+            elapsed[49], elapsed[94], elapsed[99]
+        );
+        shell.registry.close(&shell.id).await.unwrap();
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1217,11 +1249,14 @@ mod tests {
     #[test]
     fn replay_is_raw_bounded_and_announces_truncation() {
         let mut state = State::default();
-        let bytes = vec![0xff_u8; REPLAY_BYTES + CHUNK];
+        let bytes: Vec<_> = (0..=255).cycle().take(REPLAY_BYTES + 37).collect();
+        accept_output(&mut state, &bytes[..91], |_| Ok(())).unwrap();
+        assert!(!state.truncated);
         accept_output(&mut state, &bytes, |_| Ok(())).unwrap();
-        assert_eq!(state.replay.len(), REPLAY_BYTES);
         assert!(state.truncated);
-        assert!(state.replay.iter().all(|byte| *byte == 0xff));
+        assert!(state.replay.iter().copied().eq(bytes[37..].iter().copied()));
+        accept_output(&mut state, b"tail", |_| Ok(())).unwrap();
+        assert!(state.replay.iter().eq(bytes[41..].iter().chain(b"tail")));
     }
     #[cfg(unix)]
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1423,9 +1458,9 @@ exit 7
         };
         let mut reader: Box<dyn Read + Send> =
             Box::new(std::io::Cursor::new(b"\x1b[c".repeat(5000)));
-        let (output, chunks) = blocking::sync_channel(IO_QUEUE);
+        let (output, chunks) = crossbeam_channel::bounded(IO_QUEUE);
         read_output(&mut reader, output);
-        let (_commands, commands) = blocking::sync_channel(IO_QUEUE);
+        let (_commands, commands) = crossbeam_channel::bounded(IO_QUEUE);
         write_commands(
             Box::new(std::io::sink()),
             commands,

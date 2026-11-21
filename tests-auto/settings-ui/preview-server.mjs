@@ -32,6 +32,7 @@ export async function createSettingsUiPreview(port = 0, { configureDelayMs = 0, 
           result = { selector: "preview@owner", kind: agentKind, currentVersion: agentKind === "ready" ? 17 : 16,
             latestVersion: 17, minimumVersion: 11, protocol: "lazycat-neko-webshell-agent-v4", payloadManifest: "sha256:running" };
         }
+        else if (pathname === "/api/remoted") result = { enabled: false, relay: "", status: "disabled", error: "", relayRttMs: null, devices: [], pending: [] };
         else if (pathname === "/api/settings") { if (request.method === "PUT") settings = body; result = settings; }
         else if (pathname === "/api/instances" && agentKind) result = [{ selector: "preview@owner", name: "preview", status: "running", ownerDeployId: "owner", username: "preview" }];
         else if (["/api/instances", "/api/fonts", "/api/terminal-backgrounds", "/api/ssh-profiles", "/api/ssh-config-hosts"].includes(pathname)) result = [];

@@ -323,6 +323,7 @@ import { ASR_PLUGIN_TIMEOUT_MS, asrProfileAvailable, pluginConfigurationTimeoutM
 import { createPluginJsonInvoker } from "./plugins/invoke-json";
 import { createLightOsPortForwardController } from "./plugins/lightos-port-forward/controller";
 import { createPomodoroController } from "./plugins/pomodoro/controller";
+import { syncPomodoroDraft } from "./plugins/pomodoro/tool-view";
 import { createPomodoroTicker } from "./plugins/pomodoro/ticker";
 import { createPublicTunnelController } from "./plugins/public-tunnel/controller";
 import {
@@ -385,6 +386,7 @@ import { createSshProfileSettingsController } from "./ssh-backend/settings-contr
 import { isSshSelector } from "./ssh-backend/selector";
 import { openOrCreateOpenSshProfile, sshCommandForTarget } from "./ssh-backend/target";
 import { consumeSshUrlOpenRequest, hasSshUrlOpenRequest, replaceSshUrlOpenParams } from "./ssh-backend/url-open";
+import { bindTerminalTabNavigation, revealTerminalTab } from "./terminal-tab-navigation";
 import { bindTabWheelSwitch } from "./tab-wheel-switch";
 import { HttpRequestError } from "./http-request-error";
 import {
@@ -715,6 +717,7 @@ const mobileAgentKeyboard = createMobileAgentKeyboardContext({
 });
 const notificationDom = createNotificationDom({
   elements,
+  focusTerminal: focusActivePaneCanvas,
   prepareOverlay: prepareAppMobileOverlay,
   updateIcons,
 });
@@ -1941,6 +1944,7 @@ function bindSettings() {
       ? event.target.closest<HTMLTextAreaElement>("#aiChatInput")
       : null;
     if (aiInput) {
+      aiChat.updateDraft(aiInput.value);
       resizeAIChatInput(aiInput);
       return;
     }
@@ -1995,20 +1999,14 @@ function bindSettings() {
       }
       return;
     }
-    const pomodoroMinutes = event.target instanceof Element
-      ? event.target.closest<HTMLInputElement>("[data-pomodoro-minutes]")
-      : null;
-    if (pomodoroMinutes) {
-      pomodoro.setDraftMinutes(pomodoroMinutes.value);
-      renderPluginTools();
-      return;
-    }
-    const pomodoroRounds = event.target instanceof Element
-      ? event.target.closest<HTMLInputElement>("[data-pomodoro-rounds]")
-      : null;
-    if (pomodoroRounds) {
-      pomodoro.setDraftRounds(pomodoroRounds.value);
-      renderPluginTools();
+    const timerField = event.target;
+    if (timerField instanceof HTMLInputElement && timerField.matches("[data-pomodoro-minutes], [data-pomodoro-rounds]")) {
+      const minutes = timerField.hasAttribute("data-pomodoro-minutes");
+      if (minutes) pomodoro.setDraftMinutes(timerField.value);
+      else pomodoro.setDraftRounds(timerField.value);
+      const draft = pomodoro.viewState();
+      timerField.value = String(minutes ? draft.draftMinutes : draft.draftRounds);
+      syncPomodoroDraft(elements.pluginToolBody, draft.draftMinutes, draft.draftRounds, tr);
       return;
     }
     const aiSetting = event.target instanceof Element
@@ -2484,6 +2482,7 @@ function bindActions() {
     if (target instanceof HTMLInputElement) return;
     const tabButton = target?.closest<HTMLElement>(".tab-main[data-tab-id]");
     if (!tabButton || !elements.tabList.contains(tabButton)) return;
+    revealTerminalTab(elements.tabList, tabButton);
     if (tabButton.dataset.programStatusPane) activatePane(tabButton.dataset.tabId ?? "", tabButton.dataset.programStatusPane);
     else activateTab(tabButton.dataset.tabId ?? "");
   });
@@ -2495,19 +2494,7 @@ function bindActions() {
     event.preventDefault();
     startRenamingTab(tabButton.dataset.tabId ?? "");
   });
-  elements.tabList.addEventListener("keydown", (event) => {
-    const target = event.target instanceof Element ? event.target : null;
-    const tabButton = target?.closest<HTMLElement>(".tab-main[data-tab-id]");
-    if (!tabButton || !elements.tabList.contains(tabButton) || target instanceof HTMLInputElement) return;
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      if (tabButton.dataset.programStatusPane) activatePane(tabButton.dataset.tabId ?? "", tabButton.dataset.programStatusPane);
-      else activateTab(tabButton.dataset.tabId ?? "");
-    } else if (event.key === "F2") {
-      event.preventDefault();
-      startRenamingTab(tabButton.dataset.tabId ?? "");
-    }
-  });
+  bindTerminalTabNavigation(elements.tabList, startRenamingTab);
   elements.tabList.addEventListener("auxclick", (event) => {
     if (event.button !== 1) return;
     const target = event.target instanceof Element ? event.target : null;
@@ -2590,7 +2577,7 @@ function bindActions() {
     closeSettingsMenu();
     closeAboutDialog();
     if (elements.shortcutHelp.hidden) {
-      toggleShortcutHelp();
+      toggleShortcutHelp(elements.settingsButton);
     }
   });
   elements.openAboutItem.addEventListener("click", (event) => {
@@ -6644,6 +6631,7 @@ function renderTabs() {
   });
   result.renameInputs.forEach((input) => {
     input.addEventListener("keydown", (event) => {
+      if (event.isComposing || event.keyCode === 229) return;
       if (event.key === "Enter") {
         event.preventDefault();
         void commitTabRename(input.dataset.renameTab ?? "", input.value);

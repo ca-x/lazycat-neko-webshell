@@ -231,6 +231,7 @@ export type AIChatMessage = {
 };
 
 export type AIChatSession = {
+  draft?: string;
   id: string;
   model: string;
   title: string;

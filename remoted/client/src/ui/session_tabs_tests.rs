@@ -13,6 +13,8 @@ use nsh_core::{
 use nsh_engine::EngineConfig;
 use nsh_testing::Headless;
 
+const LONG_TITLE: &str = "构建与交付 · very long session title with a distinguishable ending";
+
 fn pane(id: &str) -> Pane {
     Pane {
         stream: id.into(),
@@ -120,6 +122,15 @@ fn fixture(local: bool, backend: SessionBackend) -> impl IntoElement {
             )
         }))
         .child(controls::action(
+            "fixture-long-name",
+            false,
+            || false,
+            move || {
+                ui.model
+                    .update(|model| model.panes[0].name = LONG_TITLE.to_owned())
+            },
+        ))
+        .child(controls::action(
             "fixture-backend-unavailable",
             false,
             || false,
@@ -186,10 +197,14 @@ fn RemoteFixture() -> impl IntoElement {
 }
 
 fn start(root: Root, width: f32) -> Result<Headless, String> {
+    start_on(root, width, Os::Linux)
+}
+
+fn start_on(root: Root, width: f32, os: Os) -> Result<Headless, String> {
     let mut app = Headless::start(EngineConfig {
         viewport: Size::new(px(width), px(700.0)),
         environment: Environment {
-            os: Os::Linux,
+            os,
             idiom: Idiom::Desktop,
             locale: Locale::parse("zh-CN").unwrap(),
             ..Environment::default()
@@ -329,5 +344,190 @@ fn remote_plus_can_create_on_a_provider_with_only_an_ordinary_webshell_grant() -
     app.press("新建终端")?;
     app.press("新建终端 · Granted provider")?;
     app.wait_for("Request(TerminalCreate { grant: \"approved-provider\" })")?;
+    Ok(())
+}
+
+#[test]
+fn tabs_share_bounded_width_and_reveal_only_the_occluded_edge() {
+    assert_eq!(tab_width(900.0, 3), 200.0);
+    assert_eq!(tab_width(450.0, 2), 200.0);
+    assert_eq!(tab_width(364.0, 2), 180.0);
+    assert_eq!(tab_width(320.0, 4), 140.0);
+    assert_eq!(reveal_offset(2, 140.0, 320.0, 0.0), 108.0);
+    assert_eq!(reveal_offset(2, 140.0, 320.0, 125.0), 125.0);
+    assert_eq!(reveal_offset(0, 140.0, 320.0, 125.0), 0.0);
+}
+
+#[test]
+fn title_changes_preserve_hit_targets_and_full_accessible_names() -> Result<(), String> {
+    let mut app = start(Root::of::<NativeFixture>(), 900.0)?;
+    let widths = |app: &Headless| {
+        app.screen()
+            .layout_nodes()
+            .into_iter()
+            .filter(|node| node.test_id.as_deref() == Some("session-tab") && !node.hidden)
+            .map(|node| node.bounds.size.width.0)
+            .collect::<Vec<_>>()
+    };
+    app.wait_for("first")?;
+    let before = widths(&app);
+    assert_eq!(before, [200.0, 200.0]);
+    app.press("fixture-long-name")?;
+    app.press(LONG_TITLE)?;
+    app.wait_for("active=first sidebar=false drawer=false")?;
+    assert_eq!(widths(&app), before);
+    app.press(&format!("关闭此窗格连接 · {LONG_TITLE}"))?;
+    app.wait_for("Request(TerminalDetach { stream: \"first\" })")?;
+    Ok(())
+}
+
+#[test]
+fn keyboard_enters_the_strip_and_moves_between_tabs() -> Result<(), String> {
+    let mut app = start(Root::of::<NativeFixture>(), 900.0)?;
+    app.wait_for("second")?;
+    app.press_key("tab")?;
+    app.press_key("home")?;
+    app.wait_for("active=first sidebar=false drawer=false")?;
+    app.press_key("right")?;
+    app.wait_for("active=second sidebar=false drawer=false")?;
+    Ok(())
+}
+
+#[test]
+fn manual_tab_scroll_survives_model_updates_and_reselect_reveals_the_active_tab()
+-> Result<(), String> {
+    let mut app = start(Root::of::<NativeFixture>(), 235.0)?;
+    let first_tab_x = |app: &Headless| {
+        app.screen()
+            .layout_nodes()
+            .into_iter()
+            .find(|node| node.test_id.as_deref() == Some("session-tab") && !node.hidden)
+            .unwrap()
+            .bounds
+            .origin
+            .x
+            .0
+    };
+    app.wait_for("active=second sidebar=false drawer=false")?;
+    app.scroll("session-tabs", px(-200.0))?;
+    let manual = first_tab_x(&app);
+    app.press("fixture-long-name")?;
+    app.wait_for(LONG_TITLE)?;
+    assert_eq!(first_tab_x(&app), manual);
+    app.press("second")?;
+    assert!(
+        first_tab_x(&app) < manual,
+        "reselect reveals the second tab"
+    );
+    Ok(())
+}
+
+fn writable_tabs(local: bool) -> impl IntoElement {
+    let (sender, mut receiver) = tokio::sync::mpsc::channel(64);
+    let ui = Ui::new(
+        Model {
+            phase: Phase::Ready,
+            local,
+            permission: Some(Permission::Operate),
+            panes: ["first", "second"]
+                .map(|id| Pane {
+                    controller: true,
+                    ..pane(id)
+                })
+                .into(),
+            ..Model::default()
+        },
+        Client::fixture(sender),
+    );
+    let log = signal(String::new());
+    spawn(async move {
+        while let Some(command) = receiver.recv().await {
+            if let crate::controller::Command::Request(
+                neko_remoted_protocol::messages::Operation::TerminalInput { stream, data },
+            ) = command
+            {
+                log.update(|log| log.push_str(&format!(" {stream}/{data}")));
+            }
+        }
+    });
+    view()
+        .flex_1()
+        .child(render(ui))
+        .child(each(
+            move || ui.model.with(|m| m.panes.clone()),
+            |p| p.stream.clone(),
+            move |p, _| crate::ui::terminal_view::render(ui, p),
+        ))
+        .child(text(move || format!("inputs:{}", log.get())))
+        .child(text(move || format!("selected={}", ui.active.get())))
+}
+
+#[component]
+fn LocalWritableTabs() -> impl IntoElement {
+    writable_tabs(true)
+}
+
+#[component]
+fn RemoteWritableTabs() -> impl IntoElement {
+    writable_tabs(false)
+}
+
+#[test]
+fn activating_a_writable_tab_routes_typing_and_arrows_to_the_selected_terminal()
+-> Result<(), String> {
+    for root in [
+        Root::of::<LocalWritableTabs>(),
+        Root::of::<RemoteWritableTabs>(),
+    ] {
+        let mut app = start(root, 900.)?;
+        app.wait_for("selected=second")?;
+        app.press("first")?;
+        app.press_key("x")?;
+        app.press_key("up")?;
+        app.wait_for("text:inputs: first/eA first/G1tB")?;
+        app.press("first")?;
+        app.press_key("z")?;
+        app.press_key("left")?;
+        app.wait_for("text:inputs: first/eA first/G1tB first/eg first/G1tE")?;
+    }
+    Ok(())
+}
+
+#[test]
+fn arrow_navigation_keeps_focus_in_tabs_until_explicit_keyboard_activation() -> Result<(), String> {
+    for (root, activate) in [
+        (Root::of::<LocalWritableTabs>(), "enter"),
+        (Root::of::<RemoteWritableTabs>(), "space"),
+    ] {
+        let mut app = start(root, 900.)?;
+        app.wait_for("selected=second")?;
+        // Give an already controlled remote editor the same initial focus as a local one.
+        app.press("second")?;
+        app.press_key("ctrl+pageup")?;
+        app.wait_for("selected=first")?;
+        app.press_key("right")?;
+        app.wait_for("selected=second")?;
+        app.press_key("left")?;
+        app.wait_for("selected=first")?;
+        app.wait_for("text:inputs:")?;
+        app.press_key(activate)?;
+        app.press_key("x")?;
+        app.wait_for("text:inputs: first/eA")?;
+    }
+    Ok(())
+}
+
+#[test]
+fn windows_editor_shortcuts_switch_the_controlled_terminal_and_preserve_typing()
+-> Result<(), String> {
+    let mut app = start_on(Root::of::<RemoteWritableTabs>(), 900.0, Os::Windows)?;
+    app.press("second")?;
+    app.press_key("ctrl+pageup")?;
+    app.wait_for("selected=first")?;
+    app.press_key("z")?;
+    app.press_key("ctrl+pagedown")?;
+    app.wait_for("selected=second")?;
+    app.press_key("left")?;
+    app.wait_for("text:inputs: first/eg second/G1tE")?;
     Ok(())
 }

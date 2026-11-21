@@ -15,7 +15,13 @@ export async function runMobileRemoteDesktopScenario() {
     await browser.waitFor('document.querySelector("#settingsButton") && !document.querySelector("#homeButton").hidden');
     await click("#settingsButton");
     await click("#openSettingsItem");
+    if (await browser.evaluate('matchMedia("(max-width:760px)").matches && !document.querySelector(".settings-navigation").open')) {
+      await click(".settings-navigation-trigger");
+    }
     await click("[data-settings-tab=terminal]");
+    if (await browser.evaluate('!document.querySelector("#terminal-history").open')) {
+      await click("#terminal-history > summary");
+    }
   };
   try {
     await browser.open(origin);

@@ -11,6 +11,7 @@ const DEFAULT_HERDR_ACTIVE_BACKGROUNDS = new Set(["#06193a", "#f0f7ff"]);
 export function applyWebshellStyle(target: HTMLElement, settings: WebshellStyleSettings) {
   const light = isLightInterfaceStyle(settings.interfaceStyleId);
   target.dataset.tabLayout = settings.tabLayout;
+  target.querySelector(".tab-list")?.setAttribute("aria-orientation", settings.tabLayout);
   target.dataset.interfaceStyle = settings.interfaceStyleId;
   target.dataset.interfaceTone = light ? "light" : "dark";
   target.style.setProperty("--herdr-active-bg", herdrActiveBackground(settings));

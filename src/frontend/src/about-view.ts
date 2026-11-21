@@ -6,14 +6,14 @@ const APP_ICON_URL = "./icon.png";
 export function renderAboutDialog(version = APP_VERSION): string {
   const safeVersion = escapeHtml(version);
   return `
-    <div class="about-dialog-shell" id="aboutDialog" hidden>
-      <section class="about-dialog" role="dialog" aria-modal="true" aria-label="About Neko Webshell" data-i18n-aria="about.title">
+    <dialog class="about-dialog-shell" id="aboutDialog" data-dialog-keys aria-labelledby="aboutTitle" hidden>
+      <section class="about-dialog">
         <header class="about-dialog-head">
           <span class="about-mark" aria-hidden="true">
             <img src="${escapeAttr(APP_ICON_URL)}" alt="" decoding="async" />
           </span>
           <span class="about-heading">
-            <strong data-i18n="app.title">Neko Webshell</strong>
+            <strong id="aboutTitle" data-i18n="app.title">Neko Webshell</strong>
             <small data-i18n="about.description">Browser terminal for LightOS devices.</small>
           </span>
           <button class="icon-button" id="aboutClose" type="button" aria-label="Close" title="Close" data-i18n-aria="action.close" data-i18n-title="action.close">
@@ -36,6 +36,6 @@ export function renderAboutDialog(version = APP_VERSION): string {
         </dl>
         <p class="about-note" data-i18n="about.note">Built for fast terminal access from desktop and mobile browsers.</p>
       </section>
-    </div>
+    </dialog>
   `;
 }

@@ -10,6 +10,7 @@ const scenarios = new Map([
   ["herdr-activity", { module: "./herdr-activity/run.mjs", exportName: "runHerdrActivityScenario" }],
   ["agent-updates", { module: "./agent-updates/run.mjs", exportName: "runAgentUpdateScenario" }],
   ["settings-ui", { module: "./settings-ui/run.mjs", exportName: "runSettingsUiScenario" }],
+  ["settings-pages", { module: "./settings-ui/pages.mjs", exportName: "runSettingsPagesScenario" }],
   ["mobile-workflow", { module: "./mobile-workflow/run.mjs", exportName: "runMobileWorkflowScenario" }],
   ["mobile-remote-desktop", { module: "./mobile-remote-desktop/run.mjs", exportName: "runMobileRemoteDesktopScenario" }],
   ["terminal-diagnostics", { module: "./terminal-diagnostics/run.mjs", exportName: "runTerminalDiagnosticsScenario" }],

@@ -1,5 +1,5 @@
 import type { MessageKey } from "../../i18n";
-import type { PomodoroState } from "../../pomodoro";
+import { formatPomodoroRemaining, type PomodoroState } from "../../pomodoro";
 import { escapeAttr, escapeHtml } from "../../utils";
 
 export type PomodoroToolTranslate = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -55,11 +55,7 @@ export function renderPomodoroToolView(state: PomodoroToolViewState): string {
       <span class="pomodoro-action-tip" aria-hidden="true">${escapeHtml(label)}</span>
     </button>
   `;
-  const roundDots = Array.from({ length: totalRounds }, (_, index) => {
-    const round = index + 1;
-    const dotState = currentRound > round ? "done" : currentRound === round ? "active" : "pending";
-    return `<span data-round="${dotState}"></span>`;
-  }).join("");
+  const roundDots = renderRoundDots(totalRounds, currentRound);
   const presetButton = (minutes: number, labelKey: MessageKey) => {
     const active = mode === "idle" && state.draftMinutes === minutes;
     return `
@@ -126,4 +122,27 @@ export function renderPomodoroToolView(state: PomodoroToolViewState): string {
       </div>
     </div>
   `;
+}
+
+function renderRoundDots(totalRounds: number, currentRound: number) {
+  return Array.from({ length: totalRounds }, (_, index) => {
+    const round = index + 1;
+    const dotState = currentRound > round ? "done" : currentRound === round ? "active" : "pending";
+    return `<span data-round="${dotState}"></span>`;
+  }).join("");
+}
+
+export function syncPomodoroDraft(root: HTMLElement, minutes: number, rounds: number, tr: PomodoroToolTranslate) {
+  const time = root.querySelector(".pomodoro-meter strong");
+  if (time) time.textContent = formatPomodoroRemaining(minutes * 60_000);
+  const roundText = tr("pomodoro.roundSetup", { total: rounds });
+  const row = root.querySelector(".pomodoro-rounds");
+  row?.setAttribute("aria-label", roundText);
+  const label = row?.querySelector(":scope > span");
+  if (label) label.textContent = roundText;
+  const dots = row?.querySelector(".pomodoro-round-dots");
+  if (dots) dots.innerHTML = renderRoundDots(rounds, 0);
+  root.querySelectorAll<HTMLElement>("[data-pomodoro-preset]").forEach(button => {
+    button.setAttribute("aria-pressed", String(Number(button.dataset.pomodoroPreset) === minutes));
+  });
 }

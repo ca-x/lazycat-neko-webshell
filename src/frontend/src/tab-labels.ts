@@ -15,6 +15,7 @@ export type TabLabelPresentationInput = {
 };
 
 export type TabLabelPresentation = {
+  sourcePrefix?: string;
   displayName: string;
   title: string;
   iconOnly: boolean;
@@ -84,15 +85,16 @@ export function remoteTabDetail(
 export function tabLabelPresentation(input: TabLabelPresentationInput): TabLabelPresentation {
   const terminalName = input.terminalName.trim();
   const title = contextualTabLabel(input.sourceName, terminalName);
-  const iconOnly = input.remote && !input.active && !input.renaming;
-  const showContext = (input.active || input.showSource) && !input.pinned && !input.renaming;
+  const iconOnly = input.remote && input.pinned && !input.renaming;
+  const showContext = (input.active || input.remote || input.showSource) && !input.pinned && !input.renaming;
   return {
-    displayName: showContext ? title : terminalName || title,
+    ...(showContext && terminalName && title !== terminalName ? { sourcePrefix: input.sourceName.trim() } : {}),
+    displayName: terminalName || title,
     title,
     iconOnly,
     named: !input.pinned
       && !iconOnly
-      && (input.renaming || ((input.active || input.showSource) ? Boolean(title) : input.terminalHasText)),
+      && (input.renaming || ((input.active || input.remote || input.showSource) ? Boolean(title) : input.terminalHasText)),
   };
 }
 

@@ -34,7 +34,7 @@ export type AppOverlaysController = {
   togglePluginSidebar: () => void;
   openPluginSidebar: () => void;
   closePluginSidebar: (options?: CloseOptions) => void;
-  toggleShortcutHelp: () => void;
+  toggleShortcutHelp: (trigger?: HTMLElement) => void;
   closeShortcutHelp: () => void;
   openAboutDialog: () => void;
   closeAboutDialog: () => void;
@@ -72,6 +72,15 @@ export function createAppOverlaysController(options: {
     bindTabListKeyboard(toolTabs, "[data-plugin-tool]");
   }
   let settingsFocusReturn: HTMLElement | undefined;
+  let helpTrigger: HTMLElement = elements.shortcutHelpButton;
+  elements.shortcutHelp.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    closeShortcutHelp();
+  });
+  elements.aboutDialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    closeAboutDialog();
+  });
 
   function setAppBackgroundInert(inert: boolean) {
     for (const element of [elements.topbar, elements.terminalStage]) {
@@ -115,12 +124,18 @@ export function createAppOverlaysController(options: {
   }
 
   function closeShortcutHelp() {
+    if (!elements.shortcutHelp.open) return;
+    elements.shortcutHelp.close();
     elements.shortcutHelp.hidden = true;
     elements.shortcutHelpButton.setAttribute("aria-expanded", "false");
+    helpTrigger.focus({ preventScroll: true });
   }
 
   function closeAboutDialog() {
+    if (!elements.aboutDialog.open) return;
+    elements.aboutDialog.close();
     elements.aboutDialog.hidden = true;
+    elements.settingsButton.focus({ preventScroll: true });
   }
 
   function closePluginSidebar(closeOptions: CloseOptions = {}) {
@@ -200,20 +215,20 @@ export function createAppOverlaysController(options: {
     }
   }
 
-  function toggleShortcutHelp() {
-    const open = elements.shortcutHelp.hidden;
-    if (open) {
-      options.prepareMobileOverlay();
+  function toggleShortcutHelp(trigger: HTMLElement = elements.shortcutHelpButton) {
+    if (elements.shortcutHelp.open) {
+      closeShortcutHelp();
+      return;
     }
+    options.prepareMobileOverlay();
     closeSettingsMenu();
     closeInstanceMenu();
     options.closePaneMenu();
     closeAboutDialog();
-    elements.shortcutHelp.hidden = !open;
-    elements.shortcutHelpButton.setAttribute("aria-expanded", String(open));
-    if (open) {
-      requestAnimationFrame(() => elements.shortcutHelpClose.focus());
-    }
+    helpTrigger = trigger;
+    elements.shortcutHelp.hidden = false;
+    elements.shortcutHelp.showModal();
+    elements.shortcutHelpButton.setAttribute("aria-expanded", "true");
   }
 
   function openAboutDialog() {
@@ -222,7 +237,7 @@ export function createAppOverlaysController(options: {
     closeInstanceMenu();
     options.closePaneMenu();
     elements.aboutDialog.hidden = false;
-    requestAnimationFrame(() => elements.aboutClose.focus());
+    elements.aboutDialog.showModal();
   }
 
   function closeMobileOverlaysBeforeViewportChange() {

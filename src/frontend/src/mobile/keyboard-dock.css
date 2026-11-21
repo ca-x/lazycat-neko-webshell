@@ -314,7 +314,18 @@ body.mobile-controls-enabled .mobile-expanded-keyboard {
     opacity: 1;
   }
 
-  body.mobile-controls-enabled .webshell[data-tab-layout="vertical"].has-named-tabs .tab-close {
+  body.mobile-controls-enabled .webshell[data-tab-layout="vertical"].has-named-tabs .tab.pinned .tab-main {
+    justify-content: center;
+    gap: 1px;
+    padding: 0 31px 0 1px;
+  }
+
+  body.mobile-controls-enabled .webshell[data-tab-layout="vertical"].has-named-tabs .tab.pinned.active .tab-close {
+    right: 1px;
+    width: 29px;
+  }
+
+  body.mobile-controls-enabled .webshell[data-tab-layout="vertical"].has-named-tabs .tab:not(.pinned) .tab-close {
     display: none;
   }
 

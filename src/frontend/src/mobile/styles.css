@@ -347,8 +347,85 @@ body.mobile-controls-enabled .terminal-input-actions-surface {
     max-width: calc(min(320px, 60vw) - 84px);
   }
 
-  .tab.icon-only .tab-close {
-    display: none;
+  .webshell[data-tab-layout="horizontal"] .tab:not(.pinned) {
+    flex: 0 0 118px;
+    min-width: 118px;
+    max-width: 118px;
+  }
+
+  .webshell[data-tab-layout="horizontal"] .tab {
+    height: 100%;
+  }
+
+  .webshell[data-tab-layout="horizontal"] .tab:not(.pinned) .tab-main {
+    padding: 0 32px 0 6px;
+    gap: 4px;
+  }
+
+  .webshell[data-tab-layout="horizontal"] .tab-source {
+    max-width: 28%;
+  }
+
+  .webshell[data-tab-layout="horizontal"] .tab:not(.pinned) .tab-title {
+    max-width: 100%;
+    opacity: 1;
+  }
+
+  .webshell[data-tab-layout="horizontal"] .tab:not(.pinned) .tab-close {
+    right: 2px;
+    width: 28px;
+    height: 30px;
+  }
+
+  .webshell[data-tab-layout="horizontal"] .tab-close::after {
+    inset: -4px 0;
+  }
+
+  .webshell[data-tab-layout="horizontal"] .tab.pinned {
+    flex: 0 0 78px;
+    min-width: 78px;
+    max-width: 78px;
+  }
+
+  .webshell[data-tab-layout="horizontal"] .tab.pinned .tab-main[data-tab-id] {
+    justify-content: center;
+    padding: 0 38px 0 3px;
+  }
+
+  .webshell .tab.pinned.active .tab-close {
+    right: 2px;
+    width: 34px;
+    height: 34px;
+  }
+
+  .webshell .tab.pinned .tab-close::after {
+    inset: 0;
+  }
+
+  .webshell[data-tab-layout="vertical"] .tab.pinned {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  /* An icon-width rail puts the two touch targets on separate rows. */
+  .webshell[data-tab-layout="vertical"]:not(.has-named-tabs) .tab.pinned {
+    flex: 0 0 76px;
+    height: 76px;
+  }
+
+  .webshell[data-tab-layout="vertical"]:not(.has-named-tabs) .tab.pinned .tab-main {
+    justify-content: center;
+    width: 100%;
+    gap: 2px;
+    padding: 0 0 34px;
+  }
+
+  .webshell[data-tab-layout="vertical"]:not(.has-named-tabs) .tab.pinned .tab-close {
+    top: auto;
+    right: calc(50% - 17px);
+    bottom: 1px;
+    transform: none;
   }
 
   .tab-add,
@@ -356,6 +433,10 @@ body.mobile-controls-enabled .terminal-input-actions-surface {
     width: var(--mobile-touch);
     height: var(--mobile-touch);
     min-width: var(--mobile-touch);
+  }
+
+  .quick-phrase-row-actions .icon-button::after {
+    inset: 0;
   }
 
   .tab-close {
@@ -643,7 +724,7 @@ body.mobile-controls-enabled .terminal-input-actions-surface {
     right: auto;
     bottom: auto;
     left: var(--app-viewport-offset-left);
-    place-items: stretch;
+    place-items: center stretch;
     width: var(--app-viewport-width);
     height: var(--app-viewport-height);
     padding:

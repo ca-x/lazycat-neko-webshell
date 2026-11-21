@@ -3,7 +3,7 @@ use super::{
     failure_event, lock, publish_program_status, queue_event, queue_output, remove_subscriber,
     replies, writable,
 };
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result};
 use std::{
     io::{Read, Write},
     sync::mpsc as blocking,
@@ -24,13 +24,12 @@ pub(super) fn accept_output(
     if !replies.is_empty() {
         reply(replies)?;
     }
-    for &byte in bytes {
-        if state.replay.len() == REPLAY_BYTES {
-            state.replay.pop_front();
-            state.truncated = true;
-        }
-        state.replay.push_back(byte);
-    }
+    let discard = (state.replay.len() + bytes.len()).saturating_sub(REPLAY_BYTES);
+    state.truncated |= discard > 0;
+    state.replay.drain(..discard.min(state.replay.len()));
+    state
+        .replay
+        .extend(&bytes[bytes.len().saturating_sub(REPLAY_BYTES)..]);
     let mut lost = Vec::new();
     for (stream, entry) in &mut state.attachments {
         if queue_output(entry, stream, bytes, false, false, false).is_err() {
@@ -46,7 +45,7 @@ pub(super) fn accept_output(
 
 pub(super) fn read_output(
     reader: &mut Box<dyn Read + Send>,
-    output: blocking::SyncSender<PtyOutput>,
+    output: crossbeam_channel::Sender<PtyOutput>,
 ) {
     let result = (|| -> Result<()> {
         let mut bytes = [0; CHUNK];
@@ -87,8 +86,8 @@ fn output_done(shared: &Shared, result: Result<()>) {
 
 pub(super) fn write_commands(
     mut writer: Box<dyn Write + Send>,
-    commands: blocking::Receiver<IoCommand>,
-    output: blocking::Receiver<PtyOutput>,
+    commands: crossbeam_channel::Receiver<IoCommand>,
+    output: crossbeam_channel::Receiver<PtyOutput>,
     replies: blocking::Receiver<Vec<u8>>,
     shared: &Shared,
     authority: &ReplyAuthority,
@@ -123,38 +122,35 @@ fn write_replies(writer: &mut dyn Write, replies: &blocking::Receiver<Vec<u8>>) 
 fn run(
     vt: &mut replies::Replies<'_>,
     writer: &mut dyn Write,
-    commands: blocking::Receiver<IoCommand>,
-    output: blocking::Receiver<PtyOutput>,
+    commands: crossbeam_channel::Receiver<IoCommand>,
+    output: crossbeam_channel::Receiver<PtyOutput>,
     replies: blocking::Receiver<Vec<u8>>,
     shared: &Shared,
     authority: &ReplyAuthority,
 ) -> Result<()> {
     let mut last_poll = Instant::now() - Duration::from_secs(1);
+    let mut output = output;
+    let mut pending = None;
     loop {
-        for _ in 0..IO_QUEUE {
-            match output.try_recv() {
-                Ok(PtyOutput::Bytes(bytes)) => {
-                    {
-                        let mut state = lock(&shared.state)?;
-                        if state.finished {
-                            continue;
-                        }
-                        authority.enqueue(vt.observe(&bytes)?)?;
-                        authority.foreground(&mut state.program_status);
-                        accept_output(&mut state, &bytes, |reply| authority.enqueue(reply))?;
-                    }
-                    write_replies(writer, &replies)?;
+        let chunk = pending.take().or_else(|| output.try_recv().ok());
+        let had_output = chunk.is_some();
+        match chunk {
+            Some(PtyOutput::Bytes(bytes)) => {
+                let mut state = lock(&shared.state)?;
+                if !state.finished {
+                    authority.enqueue(vt.observe(&bytes)?)?;
+                    authority.foreground(&mut state.program_status);
+                    accept_output(&mut state, &bytes, |reply| authority.enqueue(reply))?;
                 }
-                Ok(PtyOutput::Done(result)) => {
-                    result?;
-                    output_done(shared, Ok(()));
-                }
-                Err(blocking::TryRecvError::Empty) => break,
-                Err(blocking::TryRecvError::Disconnected) => {
-                    ensure!(lock(&shared.state)?.read_done, "PTY output worker stopped");
-                    break;
-                }
+                drop(state);
+                write_replies(writer, &replies)?;
             }
+            Some(PtyOutput::Done(result)) => {
+                result?;
+                output_done(shared, Ok(()));
+                output = crossbeam_channel::never();
+            }
+            None => {}
         }
         if last_poll.elapsed() >= Duration::from_millis(500) {
             if let Ok(mut state) = shared.state.lock()
@@ -166,10 +162,26 @@ fn run(
             }
             last_poll = Instant::now();
         }
-        let command = match commands.recv_timeout(Duration::from_millis(25)) {
-            Ok(command) => command,
-            Err(blocking::RecvTimeoutError::Timeout) => continue,
-            Err(blocking::RecvTimeoutError::Disconnected) => return Ok(()),
+        // Give input a turn after every output chunk. When both queues are
+        // idle, either producer can wake the authority immediately.
+        let command = if had_output {
+            match commands.try_recv() {
+                Ok(command) => command,
+                Err(crossbeam_channel::TryRecvError::Empty) => continue,
+                Err(crossbeam_channel::TryRecvError::Disconnected) => return Ok(()),
+            }
+        } else {
+            crossbeam_channel::select! {
+                recv(commands) -> command => match command {
+                    Ok(command) => command,
+                    Err(_) => return Ok(()),
+                },
+                recv(output) -> chunk => {
+                    pending = Some(chunk.context("PTY output worker stopped")?);
+                    continue;
+                },
+                default(Duration::from_millis(500).saturating_sub(last_poll.elapsed())) => continue,
+            }
         };
         if command.completed.is_closed() {
             continue;
@@ -280,9 +292,9 @@ mod tests {
         let (shared, authority, replies, mut incoming) = fixture();
         let mut reader: Box<dyn Read + Send> =
             Box::new(std::io::Cursor::new(b"final queued bytes".to_vec()).chain(ReadFailure));
-        let (output, chunks) = blocking::sync_channel(IO_QUEUE);
+        let (output, chunks) = crossbeam_channel::bounded(IO_QUEUE);
         read_output(&mut reader, output);
-        let (_commands, commands) = blocking::sync_channel(IO_QUEUE);
+        let (_commands, commands) = crossbeam_channel::bounded(IO_QUEUE);
         write_commands(
             Box::new(std::io::sink()),
             commands,
@@ -337,11 +349,11 @@ mod tests {
     #[test]
     fn resize_report_write_error_fails_the_request_and_authority() {
         let (shared, authority, replies, _incoming) = fixture();
-        let (output, chunks) = blocking::sync_channel(IO_QUEUE);
+        let (output, chunks) = crossbeam_channel::bounded(IO_QUEUE);
         output
             .send(PtyOutput::Bytes(b"\x1b[?2048h".to_vec()))
             .unwrap();
-        let (commands, requests) = blocking::sync_channel(IO_QUEUE);
+        let (commands, requests) = crossbeam_channel::bounded(IO_QUEUE);
         let (completed, result) = oneshot::channel();
         commands
             .send(IoCommand {

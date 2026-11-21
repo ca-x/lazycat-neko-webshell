@@ -95,6 +95,14 @@ function createProbe(root: HTMLElement) {
   });
   pane.term = term;
   term.open(root);
+  let cols = term.cols;
+  let rows = term.rows;
+  // The xterm compatibility wrapper retains its initial dimensions on auto-fit.
+  term.restty?.getActivePane()?.runtime.events.subscribe(event => {
+    if (event.type !== "term-size") return;
+    cols = event.cols;
+    rows = event.rows;
+  });
   term.restty?.connectPty("isolated-herdr-pointer-test");
   applyPaneMouseMode(pane);
   installPaneScrollbackFallback(pane, { touchSelectionMode: () => "long-press" });
@@ -102,7 +110,7 @@ function createProbe(root: HTMLElement) {
   installPaneViewportGuard(pane, {
     scheduleSizeRefresh: () => requestAnimationFrame(() => {
       term.restty?.updateSize(true);
-      transport.resize(term.cols, term.rows);
+      transport.resize(cols, rows);
     }),
   });
   term.focus();
@@ -181,19 +189,17 @@ function createProbe(root: HTMLElement) {
     if (!canvas) throw new Error("terminal canvas is unavailable");
     const rect = canvas.getBoundingClientRect();
     return {
-      x: rect.left + ((column + 0.5) / term.cols) * rect.width,
-      y: rect.top + ((row + 0.5) / term.rows) * rect.height,
+      x: rect.left + ((column + 0.5) / cols) * rect.width,
+      y: rect.top + ((row + 0.5) / rows) * rect.height,
     };
   }
 
   function snapshot() {
     const canvas = root.querySelector<HTMLCanvasElement>(".pane-canvas");
     const rect = canvas?.getBoundingClientRect();
-    let rendererBackend = "unknown";
-    if (canvas?.getContext("webgl2")) rendererBackend = "webgl2";
-    else if (canvas?.getContext("webgpu")) rendererBackend = "webgpu";
+    const rendererBackend = term.restty?.activePane().getBackend() ?? "none";
     return {
-      ready: Boolean(canvas && deliveredBytes > 0 && focusReportingObserved
+      ready: Boolean(canvas && rendererBackend !== "none" && deliveredBytes > 0 && focusReportingObserved
         && term.restty?.getActivePane()?.runtime.lifecycle.state() === "ready"
         && term.restty?.getMouseStatus().active),
       runtimeState: term.restty?.getActivePane()?.runtime.lifecycle.state(),
@@ -215,8 +221,8 @@ function createProbe(root: HTMLElement) {
       transportReportCount,
       pointerEvents: [...pointerEvents],
       errors: [...errors],
-      cols: term.cols,
-      rows: term.rows,
+      cols,
+      rows,
     };
   }
 
@@ -225,8 +231,8 @@ function createProbe(root: HTMLElement) {
     pointForAlpha: () => canvasPoint(4, 3),
     // Fixed-viewport probes for default numbered-tab chrome. The runner verifies
     // the resulting authoritative workspace/tab focus, not only emitted coordinates.
-    pointForNewTab: () => canvasPoint(44, 0),
-    pointForTab: (number: number) => canvasPoint(38 + (number - 1) * 9, 0),
+    pointForNewTab: () => canvasPoint(36, 0),
+    pointForTab: (number: number) => canvasPoint(29 + (number - 1) * 8, 0),
     async externalFocusRoundTrip() {
       const canvas = root.querySelector<HTMLCanvasElement>(".pane-canvas");
       const input = root.querySelector<HTMLTextAreaElement>("textarea");

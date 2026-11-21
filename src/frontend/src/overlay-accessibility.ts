@@ -7,11 +7,18 @@ export function bindOverlayAccessibility(root: HTMLElement, settingsPage: HTMLEl
   document.addEventListener("pointerdown", () => setModality("pointer"), true);
   document.addEventListener("keydown", (event) => {
     setModality("keyboard");
-    if (settingsPage.hidden || !(event.target instanceof Element)) return;
-    // A configuration dialog inside settings owns its own focus loop.
-    const dialog = event.target.closest<HTMLElement>('[aria-modal="true"]');
-    if (!dialog || !settingsPage.contains(dialog)) return;
-    if (event.key === "Escape" && !dialog.classList.contains("settings-dialog")) {
+    if (!(event.target instanceof Element)) return;
+    const standalone = event.target.closest<HTMLElement>("[data-dialog-keys]");
+    const dialog = standalone ?? event.target.closest<HTMLElement>('[aria-modal="true"]');
+    if (!dialog) return;
+    if (standalone) {
+      // The shared notification/confirmation surface has its own Escape handlers.
+      if (event.key === "Escape" && !(dialog instanceof HTMLDialogElement)) return;
+      event.stopImmediatePropagation();
+    } else if (settingsPage.hidden || !settingsPage.contains(dialog)) {
+      return;
+    }
+    if (!standalone && event.key === "Escape" && !dialog.classList.contains("settings-dialog")) {
       const dismiss = dialog.querySelector<HTMLButtonElement>("[data-overlay-dismiss]");
       if (dismiss) {
         event.preventDefault();

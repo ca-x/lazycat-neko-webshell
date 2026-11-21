@@ -16,7 +16,6 @@
 use super::{
     herdr,
     navigation::Section,
-    shell,
     state::{Chunk, Ui},
 };
 use crate::{
@@ -93,6 +92,19 @@ fn SessionPreview() -> impl IntoElement {
             permission: Some(Permission::Operate),
             relay: Some(relay),
             active_binding: Some(binding.clone()),
+            host: Some(neoko_terminal_host::HostSnapshot {
+                revision: 1,
+                herdr: Default::default(),
+                hc: Default::default(),
+                enabled: false,
+                relay: String::new(),
+                status: String::new(),
+                error: String::new(),
+                invitation: None,
+                pending: Vec::new(),
+                devices: Vec::new(),
+                resources: Vec::new(),
+            }),
             bindings: vec![binding],
             resources: vec![
                 Resource {
@@ -245,11 +257,7 @@ fn SessionPreview() -> impl IntoElement {
             });
         });
     }
-    nsh_base::nav_stack().flex_1().child(
-        nsh_base::nav_page()
-            .header_visible(false)
-            .child(shell::body()),
-    )
+    super::frame()
 }
 
 #[test]

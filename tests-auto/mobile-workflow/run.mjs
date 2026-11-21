@@ -25,6 +25,24 @@ export async function runMobileWorkflowScenario(){
  try{
   await server.listen();await browser.open(`http://127.0.0.1:${server.httpServer.address().port}/tests-auto/mobile-workflow/fixture.html`);
   await browser.command(['set','viewport','390','844']);await wait('window.qa?.ready');
+  await evaluate(`(async()=>{const {mountStrip}=await import('/tests-auto/mobile-workflow/tab-strip-fixture.ts');window.stripFixture=mountStrip()})()`);
+  await browser.command(['set','viewport','1280','812']);
+  await evaluate('stripFixture.render("horizontal",false,true,false,false)');
+  for (const width of [375, 1280, 375]) {
+    await browser.command(['set','viewport',String(width),'812']);
+    await wait('stripFixture.selectedVisible()');
+  }
+  assert.equal(await evaluate('stripFixture.browsePastSelection()'), true, 'a normal repaint preserves manual browsing');
+  for (const axis of ['horizontal','vertical']) {
+    for (const remote of [true,false]) {
+      for (const onlyPinned of [true,false]) {
+        await evaluate(`stripFixture.render(${JSON.stringify(axis)},${onlyPinned},${remote},${onlyPinned && !remote})`);
+        await wait('stripFixture.selectedVisible() && stripFixture.closeTargetReachable()');
+      }
+    }
+  }
+  await evaluate('stripFixture.restore()');
+  await browser.command(['set','viewport','390','844']);
   assert.equal(await evaluate('document.querySelector(".desktop-secret-file-trigger")'),null);
   await evaluate('qa.dockToolbar=document.querySelector(".mobile-keyboard-toolbar");document.querySelector("#emptyState").hidden=false');
   const dockState=()=>evaluate(`(()=>{

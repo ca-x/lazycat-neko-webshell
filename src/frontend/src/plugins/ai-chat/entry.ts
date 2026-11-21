@@ -6,7 +6,7 @@ import type { createAIChatController } from "./controller";
 import type { createAiVoiceReplyController } from "./voice-reply";
 import { renderAIChatToolView } from "./tool-view";
 import { renderAIAccessSettingsView } from "./settings-view";
-import { scrollAIChatToBottom } from "./dom";
+import { resizeAIChatInput, scrollAIChatToBottom } from "./dom";
 
 type ToolState = Parameters<typeof renderAIChatToolView>[0];
 export type EntryResources = CommonResources & {
@@ -32,7 +32,15 @@ export function createEntry(resources: EntryResources): PluginEntry {
         voiceReplyStateForMessage: (messageIndex, content) => resources.voiceReply.stateFor(session.id, messageIndex, content), tr: resources.tr,
       });
     },
-    rendered: scrollAIChatToBottom,
+    rendered() {
+      scrollAIChatToBottom();
+      const input = document.querySelector<HTMLTextAreaElement>("#aiChatInput");
+      const draft = resources.controller.activeSession()?.draft;
+      if (input && draft) {
+        input.value = draft;
+        resizeAIChatInput(input);
+      }
+    },
   };
 }
 export function renderSettings(plugin: PluginDescriptor, state: PluginSettingsViewState): string {

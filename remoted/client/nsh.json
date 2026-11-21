@@ -1,8 +1,8 @@
 {
   "name": "neoko-terminal",
   "id": "community.lazycat.neko.remoted",
-  "version": "0.4.3",
-  "build": 12,
+  "version": "0.4.4",
+  "build": 13,
   "appearance": "system",
   "rust": ".",
   "root": "App",
