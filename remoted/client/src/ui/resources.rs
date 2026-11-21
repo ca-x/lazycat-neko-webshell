@@ -433,13 +433,13 @@ pub(super) fn creation_backend(ui: Ui) -> neko_remoted_protocol::messages::Sessi
 pub(super) fn local_actions(ui: Ui) -> impl IntoElement {
     #[cfg(not(target_os = "android"))]
     {
+        use neko_remoted_protocol::messages::SessionBackend;
         let preferences = use_context::<crate::preferences::Ui>();
         let enabled = move || {
             preferences
                 .and_then(|settings| settings.startup_backend())
                 .is_some()
                 && ui.model.with(|model| {
-                    use neko_remoted_protocol::messages::SessionBackend;
                     model.local
                         && model.writable()
                         && !model.opening
@@ -461,17 +461,22 @@ pub(super) fn local_actions(ui: Ui) -> impl IntoElement {
                 icon_action(
                     Icon::Add,
                     move || match creation_backend(ui) {
-                        neko_remoted_protocol::messages::SessionBackend::Hc => "新建 hc 终端",
-                        neko_remoted_protocol::messages::SessionBackend::Herdr => "新建 Herdr 会话",
-                        neko_remoted_protocol::messages::SessionBackend::Native => "新建终端",
+                        SessionBackend::Hc => "新建 hc 终端",
+                        SessionBackend::Herdr => "新建 Herdr 会话",
+                        SessionBackend::Native => "新建终端",
                     },
                     || false,
                     move || !enabled(),
                     move || {
                         if enabled() {
-                            ui.send(Command::CreateLocalSession {
-                                backend: creation_backend(ui),
-                            });
+                            let backend = creation_backend(ui);
+                            let name = tr(match backend {
+                                SessionBackend::Native => "nav.terminal",
+                                SessionBackend::Hc => "hc 终端",
+                                SessionBackend::Herdr => "nav.herdr",
+                            })
+                            .to_string();
+                            ui.send(Command::CreateLocalSession { backend, name });
                         }
                     },
                 )

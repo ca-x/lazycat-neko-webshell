@@ -15,7 +15,6 @@ use nsh_testing::Headless;
 fn fixture(backend: SessionBackend, local: bool, section: Section) -> impl IntoElement {
     let mut values = Preferences::defaults(Catalog::shared().unwrap());
     values.default_backend = backend;
-    values.language = crate::preferences::Language::ZhCn;
     crate::preferences::Ui::from_loaded(values).unwrap();
     let (sender, mut receiver) = tokio::sync::mpsc::channel(8);
     let hc = HcSnapshot {
@@ -107,20 +106,56 @@ fn configuration(root: Root) -> EngineConfig {
 
 #[test]
 fn new_session_action_uses_current_section_and_keeps_explicit_hc() -> Result<(), String> {
-    for (root, label, expected) in [
-        (Root::of::<NativeFixture>(), "新建终端", "Native"),
-        (Root::of::<HcFixture>(), "新建 hc 终端", "Hc"),
-        (Root::of::<HerdrFixture>(), "新建 Herdr 会话", "Herdr"),
+    for (root, label, backend, name) in [
+        (Root::of::<NativeFixture>(), "新建终端", "Native", "终端"),
+        (Root::of::<HcFixture>(), "新建 hc 终端", "Hc", "hc 终端"),
+        (
+            Root::of::<HerdrFixture>(),
+            "新建 Herdr 会话",
+            "Herdr",
+            "Herdr",
+        ),
         (
             Root::of::<DefaultHerdrOrdinaryFixture>(),
             "新建终端",
             "Native",
+            "终端",
         ),
     ] {
         let mut app = Headless::start(configuration(root)).map_err(|error| error.to_string())?;
         app.wait_for(label)?;
         app.press(label)?;
-        app.wait_for(&format!("CreateLocalSession {{ backend: {expected} }}"))?;
+        app.wait_for(&format!(
+            "CreateLocalSession {{ backend: {backend}, name: {name:?} }}"
+        ))?;
+    }
+    Ok(())
+}
+
+#[test]
+fn new_local_session_names_follow_the_english_interface() -> Result<(), String> {
+    for (root, label, backend, name) in [
+        (
+            Root::of::<NativeFixture>(),
+            "New terminal",
+            "Native",
+            "Terminal",
+        ),
+        (
+            Root::of::<HcFixture>(),
+            "New hc terminal",
+            "Hc",
+            "hc terminal",
+        ),
+    ] {
+        let mut config = configuration(root);
+        config.environment.locale = Locale::EN_US;
+        let mut app = Headless::start(config).map_err(|error| error.to_string())?;
+        app.wait_for(label)?;
+        app.press(label)?;
+        app.wait_for(&format!(
+            "CreateLocalSession {{ backend: {backend}, name: {name:?} }}"
+        ))?;
     }
     Ok(())
 }

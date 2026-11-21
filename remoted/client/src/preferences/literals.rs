@@ -28,6 +28,7 @@ pub(super) const LITERALS: &[(&str, &str)] = &[
     ("打开普通终端", "Open terminal"),
     ("新建终端", "New terminal"),
     ("新建 hc 终端", "New hc terminal"),
+    ("hc 终端", "hc terminal"),
     ("正在连接 hc…", "Connecting to hc…"),
     ("正在检测 hc…", "Checking hc…"),
     (

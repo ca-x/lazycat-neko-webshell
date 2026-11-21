@@ -201,6 +201,7 @@ pub enum Command {
     #[cfg(not(target_os = "android"))]
     CreateLocalSession {
         backend: protocol::messages::SessionBackend,
+        name: String,
     },
     #[cfg(not(target_os = "android"))]
     CloseLocalTerminal(String),
@@ -1176,7 +1177,9 @@ impl Actor {
             #[cfg(not(target_os = "android"))]
             Command::SelectLocal => self.select_local(true).await?,
             #[cfg(not(target_os = "android"))]
-            Command::CreateLocalSession { backend } => self.create_local_session(backend).await?,
+            Command::CreateLocalSession { backend, name } => {
+                self.create_local_session(backend, name).await?
+            }
             #[cfg(not(target_os = "android"))]
             Command::CloseLocalTerminal(id) => self.close_local_terminal(&id).await?,
             command @ (Command::Disconnect | Command::Suspend) => {

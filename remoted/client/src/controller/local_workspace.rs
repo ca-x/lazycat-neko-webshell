@@ -54,7 +54,11 @@ impl Actor {
         Ok(())
     }
 
-    pub(super) async fn create_local_session(&mut self, backend: SessionBackend) -> Result<()> {
+    pub(super) async fn create_local_session(
+        &mut self,
+        backend: SessionBackend,
+        name: String,
+    ) -> Result<()> {
         ensure!(self.model.local && self.model.ready(), "请先选择本机工作区");
         ensure!(
             self.model.panes.len() + self.opening_panes() < 8,
@@ -63,13 +67,8 @@ impl Actor {
         let host = self.host.clone().context("本机终端服务不可用")?;
         let generation = self.model.generation;
         let scope = self.scope.clone();
-        let name = match backend {
-            SessionBackend::Native => "终端",
-            SessionBackend::Hc => "hc 终端",
-            SessionBackend::Herdr => "Herdr",
-        };
         let created = scope
-            .during(generation, host.create_session(backend, name.into()))
+            .during(generation, host.create_session(backend, name))
             .await?;
         self.refresh_host();
         if created.pane.is_some() {

@@ -245,14 +245,21 @@ fn tab_close_detaches_the_named_stream_without_selecting_or_ending_it() -> Resul
 
 #[test]
 fn plus_uses_current_section_and_respects_ordinary_backend_readiness() -> Result<(), String> {
-    for (root, label, backend) in [
-        (Root::of::<NativeFixture>(), "新建终端", "Native"),
-        (Root::of::<HcFixture>(), "新建 hc 终端", "Hc"),
-        (Root::of::<HerdrFixture>(), "新建 Herdr 会话", "Herdr"),
+    for (root, label, backend, name) in [
+        (Root::of::<NativeFixture>(), "新建终端", "Native", "终端"),
+        (Root::of::<HcFixture>(), "新建 hc 终端", "Hc", "hc 终端"),
+        (
+            Root::of::<HerdrFixture>(),
+            "新建 Herdr 会话",
+            "Herdr",
+            "Herdr",
+        ),
     ] {
         let mut app = start(root, 900.0)?;
         app.press(label)?;
-        app.wait_for(&format!("CreateLocalSession {{ backend: {backend} }}"))?;
+        app.wait_for(&format!(
+            "CreateLocalSession {{ backend: {backend}, name: {name:?} }}"
+        ))?;
     }
     let mut app = start(Root::of::<HcFixture>(), 900.0)?;
     app.press("fixture-backend-unavailable")?;
@@ -260,7 +267,7 @@ fn plus_uses_current_section_and_respects_ordinary_backend_readiness() -> Result
     let mut app = start(Root::of::<HerdrFixture>(), 900.0)?;
     app.press("fixture-ordinary")?;
     app.press("新建终端")?;
-    app.wait_for("CreateLocalSession { backend: Native }")?;
+    app.wait_for("CreateLocalSession { backend: Native, name: \"终端\" }")?;
     Ok(())
 }
 
