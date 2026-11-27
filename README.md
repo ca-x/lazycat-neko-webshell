@@ -315,6 +315,8 @@ https://<provider-domain>/?name=<name>@<owner_deploy_id>
 
 目标实例里的命令执行由 LightOS 和目标实例内 agent 配合完成；SSH 目标由本机 OpenSSH 进程连接。Neko Webshell 负责界面、工作区恢复、输入输出转发、内置工具能力和移动端体验。
 
-## 私有构建与公开发布
+## WebShell LPK 发布
 
-源码仓库为 `ca-x/lazycat-neko-webshell`。更新版本后 push `v<版本>`，或手动运行 `Build Neko LPK`，只构建并上传 `neko-lpk-v<版本>` Artifact，不创建私有 GitHub Release，不读取商店凭据。Artifact 保留 3 天并自动清理。公开仓库 `lazycat-contrib/lazycat-neko-webshell` 拉取成品，验证后创建公开 Release 并发布喵喵和官方双商店；发布凭据仅保存在公开仓库或授权它的组织 Secrets。
+在本源码仓库 `ca-x/lazycat-neko-webshell` 更新应用版本并推送 `vX.Y.Z` 标签。发布仓库 `lazycat-contrib/lazycat-neko-webshell` 的 `Publish Neko LPK` 定时选取最新稳定标签，按提交构建、校验 amd64 LPK，创建 GitHub Release 并提交喵喵商店和懒猫官方商店。立即发布或重试时，在发布仓库手动运行该工作流，指定 `source-tag` 并取消勾选 `dry-run`。
+
+本仓库的 `Build Neko LPK` 可手动运行，用于验证打包。构建 Artifact 保留 3 天。

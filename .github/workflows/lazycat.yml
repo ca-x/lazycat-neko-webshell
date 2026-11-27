@@ -1,7 +1,5 @@
 name: Build Neko LPK
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
 permissions:
   contents: read
