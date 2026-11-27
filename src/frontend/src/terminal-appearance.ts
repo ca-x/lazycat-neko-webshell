@@ -1,7 +1,7 @@
 import type { GhosttyTheme } from "restty";
 
 import { FONT_PRESETS, THEMES } from "./config";
-import { resttyFontSourcesFor } from "./font-registry";
+import { applyPaneFontPreset } from "./terminal-fonts/preset";
 import { applyTerminalFontRuntimeOptions } from "./terminal-fonts";
 import { resolveTheme, resttyThemeFor } from "./theme-registry";
 import type { CursorShape, FontPreset, Settings, TerminalPane, TerminalTheme } from "./types";
@@ -132,9 +132,7 @@ export function applyTerminalAppearance(
   applyCursorAppearance(pane, context.settings);
   term.restty.setFontSize(context.settings.fontSize);
   applyTerminalFontRuntimeOptions(term, context.settings);
-  void term.restty.setFonts(resttyFontSourcesFor(context.font)).catch((error: unknown) => {
-    onFontLoadError?.(error);
-  });
+  void applyPaneFontPreset(term, context.font).catch((error: unknown) => onFontLoadError?.(error));
   term.restty.updateSize(true);
 }
 

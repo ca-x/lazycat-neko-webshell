@@ -1,4 +1,4 @@
-import type { ResttyFontInput } from "restty";
+import type { ResttyFontUrlInput } from "restty";
 import type { Terminal } from "restty/xterm";
 import type { TerminalReplyAuthority } from "./terminal-reply-authority";
 import type { ProgramStatusRecord } from "./program-status";
@@ -348,7 +348,7 @@ export type FontPreset = {
   id: string;
   label: string;
   family: string;
-  resttySources?: ResttyFontInput[];
+  resttySources?: ResttyFontUrlInput[];
   custom?: boolean;
 };
 

@@ -81,7 +81,7 @@ import {
 } from "./config";
 import { createConfirmDialog } from "./confirm-dialog";
 import { statusForEmptyWorkspace } from "./empty-workspace-status";
-import { resttyFontSourcesFor, storedFontToResttyPreset } from "./font-registry";
+import { resttyFontSourcesFor, startupFontSourcesFor, storedFontToResttyPreset } from "./font-registry";
 import { clamp, clampFloatingPoint, floatingViewportBounds } from "./floating-position";
 import { CapabilityService, type Instance, type PluginDescriptor } from "./gen/lazycat/webshell/v1/capability_pb";
 import {
@@ -5921,7 +5921,7 @@ async function mountTerminal(pane: TerminalPane) {
   const term = createPaneTerminal({
     cols: pane.cols || INITIAL_COLS,
     rows: pane.rows || INITIAL_ROWS,
-    fonts: resttyFontSourcesFor(currentFont()),
+    fonts: startupFontSourcesFor(currentFont()),
     fontSize: settings.fontSize,
     fontLigatures: settings.fontLigatures,
     fontHinting: settings.fontHinting,
