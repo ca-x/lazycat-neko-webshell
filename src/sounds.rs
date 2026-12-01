@@ -365,7 +365,7 @@ fn extract_sound_package(
         if file.is_dir() {
             continue;
         }
-        let Some(relative_path) = sound_package_entry_path(file.name()) else {
+        let Some(relative_path) = sound_package_entry_path(&file.name()?) else {
             skipped_files += 1;
             continue;
         };

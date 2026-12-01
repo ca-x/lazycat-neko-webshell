@@ -159,8 +159,10 @@ export async function runSettingsUiScenario() {
     await wait('!document.querySelector("[data-plugin-toggle=white-noise]").disabled');
     await browser.command(["focus", '[data-settings-tab="plugins"]']);
     await browser.command(["set", "viewport", "375", "812"]);
+    await wait('document.querySelector("#settingsTabs").getAttribute("aria-orientation") === "horizontal"');
     assert.equal(await evaluate('document.activeElement.classList.contains("settings-navigation-trigger")'), true);
     await browser.command(["set", "viewport", "1280", "900"]);
+    await wait('document.querySelector("#settingsTabs").getAttribute("aria-orientation") === "vertical"');
     assert.equal(await evaluate('document.activeElement.dataset.settingsTab'), "plugins");
     await browser.command(["set", "viewport", "375", "812"]);
     await click("[data-settings-tab=appearance]");

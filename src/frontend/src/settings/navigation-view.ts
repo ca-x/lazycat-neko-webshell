@@ -14,7 +14,7 @@ const sections = [
 
 export function renderSettingsNavigation(): string {
   return `<details class="settings-navigation" open>
-    <summary class="settings-navigation-trigger">
+    <summary class="settings-navigation-trigger" hidden>
       <span data-i18n="settings.category">Category</span>
       <strong data-settings-current-label data-i18n="tab.appearance">Appearance</strong>
       <i data-lucide="chevron-down" aria-hidden="true"></i>

@@ -36,13 +36,15 @@ export function bindSettingsTabControls(
 ) {
   const compact = window.matchMedia("(max-width: 760px)");
   const navigation = elements.settingsTabs.closest<HTMLDetailsElement>(".settings-navigation");
+  const trigger = navigation?.querySelector<HTMLElement>("summary");
   const updateOrientation = () => {
     const hadNavigationFocus = navigation?.contains(document.activeElement);
     elements.settingsTabs.setAttribute("aria-orientation", compact.matches ? "horizontal" : "vertical");
     if (navigation) navigation.open = !compact.matches;
+    if (trigger) trigger.hidden = !compact.matches;
     if (hadNavigationFocus) {
       const target = compact.matches
-        ? navigation?.querySelector<HTMLElement>("summary")
+        ? trigger
         : elements.settingsTabs.querySelector<HTMLElement>('[aria-selected="true"]');
       target?.focus({ preventScroll: true });
     }
