@@ -131,6 +131,7 @@ export function createMobileComposerView(tr: Translate, handlers: Handlers) {
   });
 
   function resizeInput() {
+    if (globalThis.CSS?.supports("field-sizing", "content")) return;
     textarea.style.height = "auto";
     const maxHeight = Number.parseFloat(window.getComputedStyle(textarea).maxHeight);
     const available = Number.isFinite(maxHeight) ? maxHeight : 112;

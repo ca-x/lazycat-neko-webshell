@@ -53,7 +53,11 @@ test("all program states use a single branded or terminal fallback icon and keep
 
 test("program status sync replaces brand icons with immediately rendered fallback icons", () => {
   const attributes = {};
-  const node = { dataset: {}, innerHTML: "", hidden: true, setAttribute: (name, value) => { attributes[name] = value; } };
+  const node = {
+    dataset: {}, innerHTML: "", hidden: true,
+    replaceChildren() { this.innerHTML = ""; },
+    setAttribute(name, value) { attributes[name] = value; },
+  };
   const root = { querySelector: () => node };
   syncProgramStatusView(root, { icon: "codex", state: "working", label: "Codex working" });
   assert.match(node.innerHTML, /data-agent-icon="codex"/);

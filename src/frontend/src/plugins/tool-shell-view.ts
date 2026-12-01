@@ -30,7 +30,7 @@ export function syncPluginToolTabs(
   if (!items.length) {
     const changed = container.childElementCount > 0 || container.dataset.pluginToolTabsSignature !== signature;
     if (changed) {
-      container.innerHTML = "";
+      container.replaceChildren();
       container.dataset.pluginToolTabsSignature = signature;
     }
     return changed;

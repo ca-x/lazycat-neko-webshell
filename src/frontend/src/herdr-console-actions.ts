@@ -106,7 +106,6 @@ export function herdrSearchResults(
       agent.agent_status,
       workspaceLabels.get(agent.workspace_id) ?? "",
     ]))
-    .slice()
     .sort(compareAgents)
     .map((agent): HerdrSearchResult => {
       const workspace = workspaceLabels.get(agent.workspace_id) ?? agent.workspace_id;
@@ -123,7 +122,6 @@ export function herdrSearchResults(
     });
   const spaces = workspaces
     .filter((workspace) => matches([workspaceLabel(workspace, tr)]))
-    .slice()
     .sort((left, right) => Number(right.focused) - Number(left.focused) || left.number - right.number)
     .map((workspace): HerdrSearchResult => ({
       id: `workspace:${workspace.workspace_id}`,

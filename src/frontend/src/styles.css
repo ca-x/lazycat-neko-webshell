@@ -3428,12 +3428,6 @@ textarea:focus-visible {
   color: var(--muted);
 }
 
-.settings-header p {
-  margin: 4px 0 0;
-  font-size: 12px;
-  line-height: 1.45;
-}
-
 .settings-section {
   min-width: 0;
   padding: 12px 2px 18px;

@@ -324,10 +324,7 @@ export function renderShell(app: HTMLElement): ShellElements {
       <section class="settings-page" id="settingsPage" hidden aria-label="Settings" data-i18n-aria="action.settings">
         <div class="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
           <header class="settings-header">
-            <div>
-              <h2 id="settingsTitle" data-i18n="action.settings">Settings</h2>
-              <p data-i18n="settings.intro"></p>
-            </div>
+            <h2 id="settingsTitle" data-i18n="action.settings">Settings</h2>
             <button class="icon-button" id="closeSettings" type="button" aria-label="Close settings" title="Close settings" data-i18n-aria="action.closeSettings" data-i18n-title="action.closeSettings">
               <i data-lucide="x"></i>
             </button>

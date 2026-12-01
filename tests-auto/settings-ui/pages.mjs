@@ -81,8 +81,18 @@ export async function runSettingsPagesScenario() {
       case "fonts":
         await click("[data-font-tab=font-upload]");
         await wait('!document.querySelector("#fontUploadPanel").hidden');
+        assert.equal(await evaluate('document.querySelector("#fontFamily").checkVisibility()'), true,
+          "The font selected for removal must be visible with the remove action");
+        assert.equal(await evaluate('document.querySelector("#fontUploadPanel").ariaLabelledByElements[0]?.dataset.fontTab'), "font-upload");
+        assert.equal(await evaluate('document.querySelector("#fontStatus").getAttribute("role")'), "status");
+        await capture("font-upload");
         await click("[data-font-tab=font-settings]");
         assert.equal(await evaluate('document.querySelector("#fontPreview").checkVisibility()'), true);
+        await click("#font-rendering > summary");
+        await browser.command(["focus", "#fontHinting"]);
+        await browser.press("Space");
+        assert.equal(await evaluate("document.activeElement.id"), "fontHinting");
+        assert.equal(await evaluate('document.querySelector("#fontHintTarget").disabled === !document.querySelector("#fontHinting").checked'), true);
         break;
       case "themes":
         await click("#theme-editor > summary");

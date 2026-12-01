@@ -14,7 +14,7 @@ export function syncProgramStatusView(root: HTMLElement, status?: ProgramStatusP
   const node = root.querySelector<HTMLElement>(".tab-program-status");
   if (!node) return;
   node.hidden = !status;
-  if (!status) { node.innerHTML = ""; node.dataset.signature = ""; return; }
+  if (!status) { node.replaceChildren(); node.dataset.signature = ""; return; }
   const signature = `${status.icon ?? ""}:${status.state}`;
   if (node.dataset.signature !== signature) {
     node.innerHTML = renderProgramStatusContent(status);

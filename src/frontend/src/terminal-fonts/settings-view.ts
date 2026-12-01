@@ -1,38 +1,31 @@
-import type { MessageKey } from "../i18n";
 import type { Settings } from "../types";
-import { escapeAttr, escapeHtml } from "../utils";
 import { FONT_HINT_TARGETS } from "./options";
 
-type Translate = (key: MessageKey, values?: Record<string, string | number>) => string;
-
-export type TerminalFontSettingsViewState = {
-  settings: Pick<Settings, "fontLigatures" | "fontHinting" | "fontHintTarget">;
-  tr: Translate;
-};
-
-export function renderTerminalFontRenderingSettings(state: TerminalFontSettingsViewState): string {
-  const hintTargetOptions = FONT_HINT_TARGETS.map((target) => `
-    <option value="${escapeAttr(target.id)}" ${target.id === state.settings.fontHintTarget ? "selected" : ""}>
-      ${escapeHtml(state.tr(target.labelKey))}
-    </option>
-  `).join("");
+export function renderTerminalFontRenderingSettings(): string {
   return `
     <div class="font-rendering-options">
       <label class="switch">
-        <input id="fontLigatures" type="checkbox" ${state.settings.fontLigatures ? "checked" : ""} />
-        <span>${escapeHtml(state.tr("setting.fontLigatures"))}</span>
+        <input id="fontLigatures" type="checkbox" />
+        <span data-i18n="setting.fontLigatures">Font ligatures</span>
       </label>
       <label class="switch">
-        <input id="fontHinting" type="checkbox" ${state.settings.fontHinting ? "checked" : ""} />
-        <span>${escapeHtml(state.tr("setting.fontHinting"))}</span>
+        <input id="fontHinting" type="checkbox" />
+        <span data-i18n="setting.fontHinting">Font hinting</span>
       </label>
       <label class="field font-hint-target">
-        <span>${escapeHtml(state.tr("field.fontHintTarget"))}</span>
-        <select id="fontHintTarget" ${state.settings.fontHinting ? "" : "disabled"}>
-          ${hintTargetOptions}
+        <span data-i18n="field.fontHintTarget">Hinting target</span>
+        <select id="fontHintTarget">
+          ${FONT_HINT_TARGETS.map(({ id, labelKey }) => `<option value="${id}" data-i18n="${labelKey}">${id}</option>`).join("")}
         </select>
       </label>
-      <p class="settings-help">${escapeHtml(state.tr("setting.fontRenderingHelp"))}</p>
-    </div>
-  `;
+      <p class="settings-help" data-i18n="setting.fontRenderingHelp"></p>
+    </div>`;
+}
+
+export function syncTerminalFontRenderingSettings(root: HTMLElement, settings: Pick<Settings, "fontLigatures" | "fontHinting" | "fontHintTarget">) {
+  root.querySelector<HTMLInputElement>("#fontLigatures")!.checked = settings.fontLigatures;
+  root.querySelector<HTMLInputElement>("#fontHinting")!.checked = settings.fontHinting;
+  const target = root.querySelector<HTMLSelectElement>("#fontHintTarget")!;
+  target.disabled = !settings.fontHinting;
+  target.value = settings.fontHintTarget;
 }

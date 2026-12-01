@@ -17,13 +17,12 @@
 }
 
 .settings-header {
-  min-height: 84px;
+  min-height: 64px;
   margin: 0;
-  padding: 18px 24px;
+  padding: 10px 24px;
   border-bottom: 1px solid var(--line-soft);
 }
 
-.settings-header p { color: var(--muted); font-size: 13px; line-height: 1.5; }
 .settings-header .icon-button { width: 44px; height: 44px; flex: 0 0 44px; }
 
 .settings-layout {
@@ -160,6 +159,7 @@
 .plugin-tool-body { padding: 18px; }
 .plugin-sidebar > .field-status:empty { display: none; }
 
+.settings-dialog .file-button:has(input:focus-visible),
 .settings-dialog :is(button, input, select, textarea, summary):focus-visible,
 .plugin-sidebar :is(button, input, select, textarea):focus-visible {
   outline: 2px solid var(--focus-ring);

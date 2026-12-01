@@ -76,17 +76,6 @@ fn digest_manifest(digest: impl AsRef<[u8]>) -> String {
     manifest
 }
 
-fn frontend_content_revision(files: &[(String, PathBuf)]) -> std::io::Result<String> {
-    let mut hasher = Sha256::new();
-    for (asset_path, file_path) in files {
-        hasher.update(asset_path.as_bytes());
-        hasher.update([0]);
-        hasher.update(fs::read(file_path)?);
-        hasher.update([0]);
-    }
-    Ok(digest_manifest(hasher.finalize()))
-}
-
 fn embed_frontend_assets() -> std::io::Result<()> {
     let manifest_dir =
         PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("missing manifest dir"));
@@ -98,17 +87,23 @@ fn embed_frontend_assets() -> std::io::Result<()> {
         collect_files(&frontend_dist, &frontend_dist, &mut files)?;
     }
     files.sort_by(|left, right| left.0.cmp(&right.0));
-    let content_revision = frontend_content_revision(&files)?;
-
-    let mut generated = String::from("pub static FRONTEND_ASSETS: &[(&str, &[u8])] = &[\n");
+    let mut revision = Sha256::new();
+    let mut generated = String::from("pub static FRONTEND_ASSETS: &[EmbeddedAsset] = &[\n");
     for (asset_path, file_path) in files {
+        let bytes = fs::read(&file_path)?;
+        revision.update(asset_path.as_bytes());
+        revision.update([0]);
+        revision.update(&bytes);
+        revision.update([0]);
+        let etag = format!("\"{}\"", sha256_manifest(&bytes));
         writeln!(
             &mut generated,
-            "    ({asset_path:?}, include_bytes!({:?}).as_slice()),",
+            "    EmbeddedAsset {{ path: {asset_path:?}, bytes: include_bytes!({:?}), etag: {etag:?} }},",
             file_path.display().to_string()
         )
         .expect("writing to String cannot fail");
     }
+    let content_revision = digest_manifest(revision.finalize());
     generated.push_str("];\n");
     writeln!(
         &mut generated,

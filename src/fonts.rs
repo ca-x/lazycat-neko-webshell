@@ -150,7 +150,11 @@ async fn read_font_metadata() -> std::io::Result<Vec<FontMetadata>> {
         if path.extension().and_then(|value| value.to_str()) != Some("json") {
             continue;
         }
-        let bytes = tokio::fs::read(&path).await?;
+        let bytes = match tokio::fs::read(&path).await {
+            Ok(bytes) => bytes,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(err) => return Err(err),
+        };
         match serde_json::from_slice::<FontMetadata>(&bytes) {
             Ok(metadata) if valid_font_id(&metadata.id) => fonts.push(metadata),
             Ok(_) | Err(_) => warn!(path = %path.display(), "ignored invalid font metadata"),
@@ -194,19 +198,46 @@ async fn store_font(
     };
 
     let dir = ensure_font_dir().await?;
-    tokio::fs::write(font_data_path(&dir, &metadata), normalized.bytes).await?;
-    let metadata_bytes = serde_json::to_vec_pretty(&metadata).map_err(std::io::Error::other)?;
-    tokio::fs::write(font_metadata_path(&dir, &metadata.id), metadata_bytes).await?;
+    write_font_files(&dir, &metadata, &normalized.bytes).await?;
     Ok(metadata)
+}
+
+async fn write_font_files(
+    dir: &FsPath,
+    metadata: &FontMetadata,
+    bytes: &[u8],
+) -> std::io::Result<()> {
+    let json = serde_json::to_vec_pretty(metadata).map_err(std::io::Error::other)?;
+    let data = font_data_path(dir, metadata);
+    let manifest = font_metadata_path(dir, &metadata.id);
+    let pending = manifest.with_extension("tmp");
+    let result = async {
+        tokio::fs::write(&data, bytes).await?;
+        tokio::fs::write(&pending, json).await?;
+        tokio::fs::rename(&pending, manifest).await
+    }
+    .await;
+    if result.is_err() {
+        let _ = tokio::fs::remove_file(data).await;
+        let _ = tokio::fs::remove_file(pending).await;
+    }
+    result
 }
 
 async fn remove_font(id: &str) -> Result<(), FontError> {
     validate_font_id(id)?;
     let dir = ensure_font_dir().await?;
     let metadata = read_single_font_metadata(&dir, id).await?;
-    let _ = tokio::fs::remove_file(font_data_path(&dir, &metadata)).await;
-    tokio::fs::remove_file(font_metadata_path(&dir, id)).await?;
+    remove_font_files(&dir, &metadata).await?;
     Ok(())
+}
+
+async fn remove_font_files(dir: &FsPath, metadata: &FontMetadata) -> std::io::Result<()> {
+    match tokio::fs::remove_file(font_data_path(dir, metadata)).await {
+        Err(err) if err.kind() != std::io::ErrorKind::NotFound => return Err(err),
+        _ => {}
+    }
+    tokio::fs::remove_file(font_metadata_path(dir, &metadata.id)).await
 }
 
 async fn read_font_file(id: &str) -> Result<(FontMetadata, Bytes), FontError> {
@@ -219,8 +250,20 @@ async fn read_font_file(id: &str) -> Result<(FontMetadata, Bytes), FontError> {
 
 async fn read_single_font_metadata(dir: &FsPath, id: &str) -> Result<FontMetadata, FontError> {
     let bytes = tokio::fs::read(font_metadata_path(dir, id)).await?;
-    serde_json::from_slice::<FontMetadata>(&bytes)
-        .map_err(|err| FontError::Io(std::io::Error::other(err)))
+    let metadata: FontMetadata = serde_json::from_slice(&bytes).map_err(std::io::Error::other)?;
+    if metadata.id != id
+        || !matches!(
+            metadata.extension.as_str(),
+            "ttf" | "otf" | "woff" | "woff2"
+        )
+    {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "inconsistent font metadata",
+        )
+        .into());
+    }
+    Ok(metadata)
 }
 
 async fn ensure_font_dir() -> std::io::Result<PathBuf> {
@@ -347,16 +390,10 @@ fn valid_font_id(id: &str) -> bool {
 fn font_label(filename: &str) -> String {
     let stem = filename.rsplit_once('.').map_or(filename, |(stem, _)| stem);
     let clean = stem
-        .chars()
-        .map(|value| {
-            if value.is_ascii_alphanumeric() || matches!(value, ' ' | '.' | '-' | '_') {
-                value
-            } else {
-                ' '
-            }
-        })
-        .collect::<String>();
-    let clean = clean.split_whitespace().collect::<Vec<_>>().join(" ");
+        .split(|c: char| c.is_control() || c.is_whitespace())
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
     if clean.is_empty() {
         "Uploaded Font".to_owned()
     } else {
@@ -377,6 +414,51 @@ mod tests {
         normalize_font_upload, sfnt_format, validate_font_filename, validate_font_id,
         validate_font_mime,
     };
+
+    #[test]
+    fn preserves_uploaded_font_display_names() {
+        assert_eq!(super::font_label("思源 黑体.ttf"), "思源 黑体");
+        assert_eq!(
+            super::font_label("Cafe\u{301} Mono.otf"),
+            "Cafe\u{301} Mono"
+        );
+        assert_eq!(super::font_label(".ttf"), "Uploaded Font");
+    }
+
+    #[tokio::test]
+    async fn failed_font_writes_and_deletes_can_be_retried() {
+        let dir = std::env::temp_dir().join(format!("neko-font-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        let metadata = super::FontMetadata {
+            id: "example".into(),
+            label: "示例".into(),
+            family: "Example".into(),
+            mime_type: "font/ttf".into(),
+            size: 4,
+            filename: "example.ttf".into(),
+            extension: "ttf".into(),
+        };
+        let manifest = super::font_metadata_path(&dir, &metadata.id);
+        let data = super::font_data_path(&dir, &metadata);
+        std::fs::create_dir(&manifest).unwrap();
+        assert!(
+            super::write_font_files(&dir, &metadata, b"font")
+                .await
+                .is_err()
+        );
+        assert!(!data.exists() && !manifest.with_extension("tmp").exists());
+        std::fs::remove_dir(&manifest).unwrap();
+        super::write_font_files(&dir, &metadata, b"font")
+            .await
+            .unwrap();
+        std::fs::remove_file(&data).unwrap();
+        std::fs::create_dir(&data).unwrap();
+        assert!(super::remove_font_files(&dir, &metadata).await.is_err());
+        assert!(manifest.is_file());
+        std::fs::remove_dir(&data).unwrap();
+        super::remove_font_files(&dir, &metadata).await.unwrap();
+        std::fs::remove_dir(dir).unwrap();
+    }
 
     #[test]
     fn validates_font_upload_boundaries() {

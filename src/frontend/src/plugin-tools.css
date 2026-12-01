@@ -1869,6 +1869,7 @@
 }
 
 .ai-chat-input-row textarea {
+  field-sizing: content;
   min-height: 40px;
   max-height: 140px;
   resize: none;
@@ -2894,6 +2895,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .ai-thinking-leds i { animation: none; opacity: 1; }
+
   .plugin-sidebar,
   .plugin-sidebar[hidden] {
     transform: none;

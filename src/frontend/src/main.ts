@@ -422,7 +422,7 @@ import {
 } from "./terminal-remote-clipboard-retry";
 import {
   normalizeFontHintTarget,
-  renderTerminalFontRenderingSettings,
+  syncTerminalFontRenderingSettings,
 } from "./terminal-fonts";
 import {
   focusPaneImeInput,
@@ -3393,7 +3393,7 @@ function applySettings(options: { resizeTerminals?: boolean } = {}) {
   elements.fontFamily.value = font.id;
   elements.fontPreview.style.fontFamily = font.family;
   elements.fontPreview.style.fontSize = `${settings.fontSize}px`;
-  elements.fontRenderingSettings.innerHTML = renderTerminalFontRenderingSettings({ settings, tr });
+  syncTerminalFontRenderingSettings(elements.fontRenderingSettings, settings);
   elements.tabLayout.value = settings.tabLayout;
   elements.instanceTabDisplay.value = settings.instanceTabDisplay;
   applyWebshellStyle(elements.webshell, settings);
@@ -3602,7 +3602,7 @@ async function removeSelectedFont() {
     return;
   }
   customFonts = customFonts.filter((item) => item.id !== font.id);
-  settings.fontFamilyId = DEFAULT_SETTINGS.fontFamilyId;
+  if (settings.fontFamilyId === font.id) settings.fontFamilyId = DEFAULT_SETTINGS.fontFamilyId;
   saveSettings();
   renderOptions();
   applySettings({ resizeTerminals: true });
@@ -5864,7 +5864,7 @@ async function mountTerminal(pane: TerminalPane) {
   disposePaneTerminalRuntime(pane);
   resetPaneReplayCursorForNewRenderer(pane);
   const transport = replacePaneTransport(pane, createPaneRuntimeTransport);
-  pane.mount.innerHTML = "";
+  pane.mount.replaceChildren();
   applyThemeToMount(pane.mount, currentAppearanceContext());
   pane.decoder = new TextDecoder();
   let clipboardRuntimeActive = true;

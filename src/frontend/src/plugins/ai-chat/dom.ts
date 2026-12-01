@@ -11,6 +11,7 @@ export function scrollAIChatToBottom(root: ParentNode = document) {
 }
 
 export function resizeAIChatInput(input: HTMLTextAreaElement) {
+  if (globalThis.CSS?.supports("field-sizing", "content")) return;
   input.style.height = "auto";
   input.style.height = `${Math.min(Math.max(input.scrollHeight, 40), 140)}px`;
 }

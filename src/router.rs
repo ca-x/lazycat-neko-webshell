@@ -12,7 +12,9 @@ use serde::Serialize;
 use tower_http::trace::TraceLayer;
 
 use crate::action_ws::action_ws;
-use crate::assets::{frontend_asset, frontend_font, frontend_icon, index, security_header};
+use crate::assets::{
+    frontend_asset, frontend_font, frontend_icon, frontend_license, index, security_header,
+};
 use crate::backgrounds::{background_file, delete_background, upload_background};
 use crate::config::{
     MAX_CLIPBOARD_IMAGE_BYTES, MAX_FONT_BYTES, MAX_TERMINAL_BACKGROUND_BYTES, MAX_VOICE_INPUT_BYTES,
@@ -66,6 +68,7 @@ pub fn build_app(state: Arc<AppState>) -> Router {
         .route("/ws/herdr", get(herdr_ws))
         .route("/assets/{*path}", get(frontend_asset))
         .route("/fonts/{*path}", get(frontend_font))
+        .route("/licenses/{*path}", get(frontend_license))
         .route("/sounds/{*path}", get(sound_file))
         .route("/api/instances", get(list_instances))
         .route("/api/catflap/{app}/instances/{vm}/sessions", post(crate::catflap_terminal::create).layer(DefaultBodyLimit::max(1024)))

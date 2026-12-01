@@ -33,7 +33,6 @@ export function filterHerdrAgents(
 ): HerdrAgentInfo[] {
   return agents
     .filter((agent) => filter === "all" || agent.agent_status === filter)
-    .slice()
     .sort((left, right) => right.state_change_seq - left.state_change_seq);
 }
 
