@@ -141,6 +141,14 @@ Sending recent terminal context is optional. When enabled, chat requests include
 
 AI Chat can also connect to remote MCP servers so chat can use external tools. Streamable HTTP and SSE MCP servers are supported. Local stdio MCP servers are not supported in this version.
 
+## Rex Support
+
+Start Rex (control API 31–37) as the login user in the LightOS instance and install either `socat` or `python3`. WebShell only connects to an existing service. It checks `/run/user/<uid>/rex/server.sock`, `/run/rex/server.sock`, then `/var/run/rex/server.sock`. Enable the Rex plugin, refresh the target's terminal list and choose **Rex** from the new tab menu.
+
+Use the toolbar to select a session and a terminal pane by window, or create a session or window. Closing a tab only detaches. Reconnecting restores the selected pane; if it no longer exists, choose another explicitly. Read-only viewers cannot send input, resize the remote terminal or create sessions or windows.
+
+The control interface refreshes the visible VT screen. Full scrollback and native Kitty graphics transport are not supported.
+
 ## Herdr Support
 
 If Herdr is installed on the target device, Neko Webshell shows Herdr as an option when creating tabs and in settings. You can switch spaces, view tabs in the current space, create tabs, create spaces, and refresh state from the WebShell interface.
@@ -222,7 +230,7 @@ A compact dialog shows the random file name and full path, with buttons to inser
 Settings include:
 
 - App language and interface style.
-- Default terminal type for new tabs: native WebShell, HC, Herdr, zellij, or SSH, according to target availability.
+- Default terminal type for new tabs: native WebShell, HC, Herdr, Rex, zellij, or SSH, according to target availability.
 - HC history lines on attach (0 to 10000, default 1000).
 - Terminal theme, font, font size, line height, and cursor.
 - Programming ligatures, font hinting, and terminal effects.
@@ -256,7 +264,7 @@ This section is for developers and package maintainers. You do not need it for n
 - File capability: file reads, writes, and uploads through the active target instance session.
 - Network capability: LightOS port forwarding, Cloudflare Quick Tunnel, and ngrok.
 - LazyCat Rust SDK: [GitHub source](https://github.com/lib-x/lzc-sdk-rs), [crates.io](https://crates.io/crates/lzc-sdk), and [API documentation](https://docs.rs/lzc-sdk).
-- Optional integrations: SSH backend, Herdr socket bridge, and zellij backend detection.
+- Optional integrations: SSH backend and Herdr, Rex and zellij backend plugins.
 - Package target: LazyCat LPK, exported as a LightOS WebShell provider.
 
 Local build:

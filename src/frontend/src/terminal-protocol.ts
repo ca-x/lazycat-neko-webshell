@@ -1,6 +1,8 @@
 export const MAX_PENDING_INPUT_BYTES = 64 * 1024;
 
 export type TerminalServerEvent =
+  | import("./plugins/rex/model").RexState
+  | { type: "rex-denied" }
   | { type: "ready"; session_id?: string; cols?: number; rows?: number }
   | { type: "error"; message?: string; fatal?: boolean; retryable?: boolean }
   | {

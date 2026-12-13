@@ -10,8 +10,7 @@ pub(crate) fn registered(plugin_id: &str) -> bool {
         .find(|entry| entry.id == plugin_id)
         .is_some_and(|entry| {
             serde_json::from_str::<serde_json::Value>(entry.json)
-                .ok()
-                .is_some_and(|manifest| manifest["metadata"]["asrProvider"] == "true")
+                .is_ok_and(|manifest| manifest["metadata"]["asrProvider"] == "true")
         })
 }
 

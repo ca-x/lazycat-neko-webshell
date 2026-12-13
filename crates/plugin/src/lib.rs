@@ -5,7 +5,7 @@ mod runtime;
 
 pub use resources::*;
 pub use runtime::*;
-pub use rutis::BoxFuture;
+pub use rutis::host::BoxFuture;
 
 use std::collections::HashMap;
 

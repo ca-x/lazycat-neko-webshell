@@ -217,7 +217,7 @@ impl TerminalMcpManager {
     }
 
     pub fn caller_created_session(&self, principal: &McpPrincipal, session_id: &str) -> bool {
-        self.state.lock().ok().is_some_and(|state| {
+        self.state.lock().is_ok_and(|state| {
             state.created_sessions.get(session_id)
                 == Some(&(principal.user_id.clone(), principal.caller_app_id.clone()))
         })
@@ -245,7 +245,7 @@ impl TerminalMcpManager {
     }
 
     pub fn has_grant(&self, principal: &McpPrincipal, session_id: &str) -> bool {
-        self.state.lock().ok().is_some_and(|state| {
+        self.state.lock().is_ok_and(|state| {
             state
                 .grants
                 .contains_key(&control_key(principal, session_id))

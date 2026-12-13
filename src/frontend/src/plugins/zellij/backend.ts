@@ -1,5 +1,5 @@
-import { keyEventToTerminalSequence } from "./keyboard";
-import type { SplitPlacement } from "./types";
+import { keyEventToTerminalSequence } from "../../keyboard";
+import type { SplitPlacement } from "../../types";
 
 const ZELLIJ_SPLIT_KEYS: Partial<Record<SplitPlacement, string>> = {
   right: "r",

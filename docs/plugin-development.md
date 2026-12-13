@@ -2,13 +2,16 @@
 
 ## Scope and build model
 
-All eight existing plugins are statically included in the provider. Rutis 0.13.0
+All thirteen plugins are statically included in the provider. Rutis 0.25.2
 owns their service registration and cleanup. Browser plugins remain browser code;
 no additional language runtime or dynamic-library loader is required. Building a
 plugin into the application does not enable it or change saved user settings.
 
-The new Terminal Diagnostics plugin uses the same discovery and packaging path,
-bringing the catalog to nine built-ins. It defaults off.
+The `herdr`, `rex` and `zellij` plugins register a `terminal_backend` capability.
+The host checks runtime availability before probing each target and retains
+workspace authorization, login identity and terminal control. Plugins own their
+backend-specific commands or socket protocols. Disabling a backend is not a
+request to terminate the target user's persistent sessions.
 
 `crates/plugin` is the shared plugin contract and Rutis runtime. `src/plugin`
 is the host integration module. `src/plugins/<name>` owns each implementation and

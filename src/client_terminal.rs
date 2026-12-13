@@ -683,6 +683,12 @@ pub(crate) async fn apply_workspace_action(
     state: &AppState,
 ) -> Result<WorkspaceState, ClientTerminalError> {
     let outbound = remote_workspace_action(request, cols, rows)?;
+    if request.session_backend == Some(SessionBackend::Herdr) {
+        state
+            .plugin
+            .require_enabled("herdr")
+            .map_err(|error| ClientTerminalError::bad_gateway(error.to_string()))?;
+    }
     let mut remote = request_remote_workspace_action(
         headers,
         selector,

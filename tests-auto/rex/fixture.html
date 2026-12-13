@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rex viewer</title>
+<button id="toggle">New terminal</button>
+<div id="menu" class="new-tab-menu" hidden></div>
+<div id="pane" class="terminal-mount" style="height: 300px"></div>
+<script type="module">
+  import "../../src/frontend/src/styles.css";
+  import "../../src/frontend/src/mobile/styles.css";
+  import { attachRex, rexControl, rexMount, sendRex, updateRex } from "../../src/frontend/src/plugins/rex/view.ts";
+  import { bindBackendMenuKeyboard } from "../../src/frontend/src/backend-menu-keyboard.ts";
+  import { renderNewTabMenuView } from "../../src/frontend/src/navigation-views.ts";
+  const trigger = document.querySelector("#toggle");
+  const menu = document.querySelector("#menu");
+  menu.innerHTML = renderNewTabMenuView(["herdr", "rex", "zellij"].map(id => ({ id, label: id })), "Default");
+  trigger.onclick = () => { menu.hidden = !menu.hidden; };
+  bindBackendMenuKeyboard(trigger, menu, () => { menu.hidden = true; });
+  const sent = [];
+  const socket = Object.assign(new EventTarget(), { readyState: WebSocket.OPEN, send: data => sent.push(JSON.parse(data)) });
+  const pane = { socket, mount: document.querySelector("#pane"), sessionId: "session", workspacePaneId: "pane", selector: "demo@owner" };
+  rexMount(pane, key => key);
+  attachRex(pane);
+  const state = { type: "rex-state", session: "s1", sessions: [{ id: "s1", label: "<test>".repeat(30) }], block: "b1",
+    panes: [{ id: "b1", label: "shell", window: "work" }, { id: "b2", label: "shell", window: "logs" }] };
+  updateRex(pane, state);
+  window.qa = { sent, write: () => sendRex(pane, "hello"), switch: () => updateRex(pane, { ...state, block: "b2" }),
+    missing: () => updateRex(pane, { ...state, block: "", panes: state.panes.slice(0, 1) }),
+    observe: () => rexControl(pane, false), reconnect: () => attachRex(pane) };
+</script>
+</html>

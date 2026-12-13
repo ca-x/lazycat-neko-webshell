@@ -1688,17 +1688,15 @@ where
 }
 
 fn herdr_stream_response_opens(response: &str, request_id: &str) -> bool {
-    serde_json::from_str::<Value>(response)
-        .ok()
-        .is_some_and(|value| {
-            value.get("id").and_then(Value::as_str) == Some(request_id)
-                && value.get("error").is_none()
-                && value
-                    .get("result")
-                    .and_then(|result| result.get("type"))
-                    .and_then(Value::as_str)
-                    .is_some_and(|kind| kind == "ok")
-        })
+    serde_json::from_str::<Value>(response).is_ok_and(|value| {
+        value.get("id").and_then(Value::as_str) == Some(request_id)
+            && value.get("error").is_none()
+            && value
+                .get("result")
+                .and_then(|result| result.get("type"))
+                .and_then(Value::as_str)
+                .is_some_and(|kind| kind == "ok")
+    })
 }
 
 fn prepare_herdr_socket_request(

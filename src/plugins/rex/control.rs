@@ -1,0 +1,254 @@
+use std::time::Duration;
+
+use anyhow::{Context, Result, bail, ensure};
+use futures::{SinkExt, StreamExt};
+use serde_json::{Value, json};
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::time::timeout;
+use tokio_tungstenite::{
+    WebSocketStream,
+    tungstenite::{Message, client::IntoClientRequest, protocol::WebSocketConfig},
+};
+
+const PROTOCOL: &str = "rex.control.v1";
+const DEADLINE: Duration = Duration::from_secs(8);
+const TERMINAL: &str = "com.superlogical.terminal";
+
+pub struct Client<Stream> {
+    socket: WebSocketStream<Stream>,
+    sequence: u64,
+    limit: usize,
+    pub session: String,
+    pub block: String,
+}
+
+impl<Stream: AsyncRead + AsyncWrite + Unpin> Client<Stream> {
+    pub async fn connect(stream: Stream) -> Result<Self> {
+        timeout(DEADLINE, async {
+            let mut request = "ws://localhost/api/control".into_client_request()?;
+            request.headers_mut().insert("Sec-WebSocket-Protocol", PROTOCOL.parse()?);
+            let config = WebSocketConfig::default().max_message_size(Some(2 << 20)).max_frame_size(Some(2 << 20));
+            let (socket, _) = tokio_tungstenite::client_async_with_config(request, stream, Some(config)).await?;
+            let mut client = Self {socket, sequence: 0, limit: 1 << 20, session: String::new(), block: String::new()};
+            let hello = json!({"type":"hello","api_revision":37,"api_min_revision":31,"client":{"name":"Neko WebShell"}});
+            client.socket.send(Message::Text(hello.to_string().into())).await?;
+            let welcome = client.read().await?;
+            ensure!(welcome["type"] == "welcome" && welcome["protocol"] == PROTOCOL && matches!(welcome["api_revision"].as_u64(), Some(31..=37)), "Rex requires a compatible control API (31–37)");
+            client.limit = usize::try_from(welcome["limits"]["max_message_bytes"].as_u64().context("missing Rex message limit")?)?.min(1 << 20);
+            Ok(client)
+        }).await.context("Rex handshake timed out")?
+    }
+
+    async fn read(&mut self) -> Result<Value> {
+        loop {
+            match self.socket.next().await.context("Rex disconnected")?? {
+                Message::Text(text) => return Ok(serde_json::from_str(&text)?),
+                Message::Ping(_) | Message::Pong(_) => self.socket.flush().await?,
+                _ => bail!("Rex control connection ended"),
+            }
+        }
+    }
+
+    async fn call(&mut self, method: &'static str, payload: Value) -> Result<Value> {
+        self.sequence += 1;
+        let id = self.sequence.to_string();
+        let request =
+            json!({"type":"request", "id":id, "method":method,"payload":payload}).to_string();
+        ensure!(
+            request.len() <= self.limit,
+            "Rex request exceeds negotiated limit"
+        );
+        timeout(DEADLINE, async {
+            self.socket.send(Message::Text(request.into())).await?;
+            loop {
+                let reply = self.read().await?;
+                if reply["type"] == "event" {
+                    continue;
+                }
+                ensure!(
+                    reply["type"] == "response" && reply["id"] == id,
+                    "unexpected Rex response"
+                );
+                if !reply["error"].is_null() {
+                    bail!(
+                        "Rex {method}: {}",
+                        reply["error"]["code"].as_str().unwrap_or("request failed")
+                    );
+                }
+                return Ok(reply["payload"].clone());
+            }
+        })
+        .await
+        .context("Rex request timed out")?
+    }
+
+    pub async fn select(&mut self, session: &str, block: &str) -> Result<Value> {
+        let list = self.call("session.list", json!({})).await?;
+        let sessions = list["sessions"]
+            .as_array()
+            .context("invalid Rex session list")?;
+        let selected = sessions
+            .iter()
+            .find(|entry| session.is_empty() || entry["session_id"] == session);
+        let next = selected
+            .and_then(|entry| entry["session_id"].as_str())
+            .unwrap_or_default();
+        let mut panes = Vec::new();
+        let mut active = None;
+        if !next.is_empty() {
+            let view = self
+                .call("session.attach", json!({"session_id":next}))
+                .await?;
+            let view = &view["view"];
+            for window in view["windows"]
+                .as_array()
+                .context("invalid Rex window list")?
+            {
+                if window["window_id"] == view["active_window_id"] {
+                    active = window["focused_block_id"].as_str().map(str::to_owned);
+                }
+                for layer in window["layers"].as_array().into_iter().flatten() {
+                    for item in layer["blocks"].as_array().into_iter().flatten() {
+                        if item["creator_name"] == TERMINAL && item["block_id"].is_string() {
+                            panes.push(json!({"id":item["block_id"],"window":window["label"],"label":item["label"]}));
+                        }
+                    }
+                }
+            }
+        }
+        next.clone_into(&mut self.session);
+        let desired = if block.is_empty() {
+            active.as_deref().unwrap_or_default()
+        } else {
+            block
+        };
+        panes
+            .iter()
+            .find(|item| item["id"] == desired)
+            .or_else(|| {
+                if block.is_empty() {
+                    panes.first()
+                } else {
+                    None
+                }
+            })
+            .and_then(|item| item["id"].as_str())
+            .unwrap_or_default()
+            .clone_into(&mut self.block);
+        let choices: Vec<_> = sessions
+            .iter()
+            .map(|entry| json!({"id":entry["session_id"],"label":entry["label"]}))
+            .collect();
+        Ok(
+            json!({"type":"rex-state","sessions":choices,"panes":panes,"session":self.session,"block":self.block}),
+        )
+    }
+
+    pub async fn create(&mut self, window: bool) -> Result<Value> {
+        let layout = json!({"block":{"flavor":"com.superlogical.terminal.shell"}});
+        if window {
+            ensure!(!self.session.is_empty(), "select a Rex session first");
+            let reply = self
+                .call(
+                    "session.new_window",
+                    json!({"session_id":self.session,"layout":layout,"focus":true}),
+                )
+                .await?;
+            let block = reply["block_ids"][0]
+                .as_str()
+                .context("missing new Rex terminal")?;
+            self.select(&self.session.clone(), block).await
+        } else {
+            let reply = self
+                .call(
+                    "session.create",
+                    json!({"initial_windows":[{"layout":layout}]}),
+                )
+                .await?;
+            self.select(
+                reply["session_id"]
+                    .as_str()
+                    .context("missing new Rex session")?,
+                "",
+            )
+            .await
+        }
+    }
+
+    async fn terminal(&mut self, method: &'static str, args: Value) -> Result<Value> {
+        ensure!(!self.block.is_empty(), "no Rex terminal selected");
+        self.call(
+            method,
+            json!({"session_id":self.session,"block_id":self.block,"args":args}),
+        )
+        .await
+    }
+
+    pub async fn resize(&mut self, cols: u16, rows: u16) -> Result<()> {
+        self.terminal(
+            "com.superlogical.terminal.resize",
+            json!({"columns":cols,"rows":rows}),
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub async fn input(&mut self, text: &str) -> Result<()> {
+        ensure!(text.len() <= 65536, "Rex input exceeds 64 KiB");
+        let reply = self
+            .terminal("com.superlogical.terminal.write", json!({"data":text}))
+            .await?;
+        ensure!(reply["bytes_written"] == text.len(), "incomplete Rex write");
+        Ok(())
+    }
+
+    pub async fn screen(&mut self) -> Result<String> {
+        let reply = self
+            .terminal(
+                "com.superlogical.terminal.format",
+                json!({
+                    "format":"vt", "area":{"from":{"tag":"active","x":0,"y":0}},
+                    "extra_cursor":true,"extra_modes":true,"extra_keyboard":true,"extra_style":true,
+                    "extra_scrolling_region":true,"max_bytes":self.limit / 2
+                }),
+            )
+            .await?;
+        ensure!(reply["id"].is_null(), "Rex screen exceeds negotiated limit");
+        Ok(reply["content"]
+            .as_str()
+            .context("invalid Rex VT screen")?
+            .to_owned())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    #[ignore = "requires a disposable Rex server"]
+    async fn live_round_trip() -> Result<()> {
+        let path = std::env::var("NEKO_TEST_REX_SOCKET")?;
+        let mut client = Client::connect(tokio::net::UnixStream::connect(&path).await?).await?;
+        let state = client.create(false).await?;
+        assert_eq!(state["panes"].as_array().unwrap().len(), 1);
+        let state = client.create(true).await?;
+        assert_eq!(state["panes"].as_array().unwrap().len(), 2);
+        client.resize(90, 28).await?;
+        client.input("printf 'neko%s\\n' rex\r").await?;
+        let session = client.session.clone();
+        let block = client.block.clone();
+        drop(client);
+        let mut client = Client::connect(tokio::net::UnixStream::connect(path).await?).await?;
+        client.select(&session, &block).await?;
+        for _ in 0..30 {
+            if client.screen().await?.contains("nekorex") {
+                client.select(&session, "missing").await?;
+                assert!(client.block.is_empty());
+                return Ok(());
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        bail!("Rex output not restored")
+    }
+}

@@ -52,10 +52,10 @@ fn verify(bytes: &[u8], size: usize, expected: &str) -> Result<()> {
     let matches_hash = expected.len() == digest.len() * 2
         && digest
             .iter()
-            .zip(expected.as_bytes().chunks_exact(2))
+            .zip(expected.as_bytes().as_chunks::<2>().0)
             .all(|(byte, pair)| {
                 const HEX: &[u8; 16] = b"0123456789abcdef";
-                pair == [HEX[usize::from(byte >> 4)], HEX[usize::from(byte & 15)]]
+                *pair == [HEX[usize::from(byte >> 4)], HEX[usize::from(byte & 15)]]
             });
     if bytes.len() != size || !matches_hash {
         bail!("model integrity check failed");

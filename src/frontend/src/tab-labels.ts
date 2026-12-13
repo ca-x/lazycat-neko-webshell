@@ -116,6 +116,9 @@ export function defaultTabDisplayName(tab: TerminalTab, tabs: TerminalTab[], tr:
   if (tab.panes.some((pane) => pane.sessionBackend === "ssh")) {
     return `SSH ${tabBackendOrdinal(tab, tabs, "ssh")}`;
   }
+  if (tab.panes.some((pane) => pane.sessionBackend === "rex")) {
+    return `Rex ${tabBackendOrdinal(tab, tabs, "rex")}`;
+  }
   if (tab.panes.some((pane) => pane.sessionBackend === "zellij")) {
     return tr("tab.zellijSession", { index: tabBackendOrdinal(tab, tabs, "zellij") });
   }

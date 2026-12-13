@@ -1,0 +1,10 @@
+{
+  "id":"herdr", "kind":"terminal-backend", "display_name":"Herdr",
+  "description":"Offer Herdr workspaces in the terminal menu.",
+  "input_schema_json":"{}", "output_schema_json":"{}", "scopes":["terminal"],
+  "accepted_content_types":[], "produced_content_types":[], "enabled":true,
+  "metadata":{"builtin":"true","runtime":"terminal-backend","requiresRuntime":"lightos"},
+  "resources":["ui"],
+  "frontend":{"entry":"herdr/entry.ts","tool":false,"icon":"panels-top-left","nameKey":"backend.herdr","descriptionKey":"plugin.herdr.description"},
+  "configuration":{"version":1,"metadata":{},"preferences":[]}
+}

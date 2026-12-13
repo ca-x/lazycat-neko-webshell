@@ -47,7 +47,12 @@ pub async fn get_session_backends(
             })?;
         return Ok(Json(SessionBackendsState {
             selector: selector.to_owned(),
-            backends: remote_client_backends(),
+            backends: remote_client_backends()
+                .into_iter()
+                .filter(|backend| {
+                    backend.id != "herdr" || state.plugin.require_enabled("herdr").is_ok()
+                })
+                .collect(),
         }));
     }
     validate_selector(selector).map_err(|err| SessionBackendsError {
@@ -92,13 +97,6 @@ pub async fn get_session_backends(
                 .unwrap_or_else(|| "selector is not authorized".to_owned()),
         })?;
 
-    let herdr_installed = lightos::target_command_available(selector, "herdr")
-        .await
-        .unwrap_or(false);
-    let zellij_available = lightos::target_command_available(selector, "zellij")
-        .await
-        .unwrap_or(false);
-
     let mut backends = vec![SessionBackendInfo {
         id: "webshell",
         label: "WebShell native",
@@ -106,20 +104,32 @@ pub async fn get_session_backends(
         supports_terminal_transfer: true,
         lightos_only: true,
     }];
-    append_hc_backend(&mut backends, selector).await?;
-    if herdr_installed {
+    let login = append_hc_backend(&mut backends, selector).await?;
+    let runtime = state
+        .plugin
+        .runtime(&state)
+        .await
+        .map_err(|err| SessionBackendsError {
+            status: StatusCode::SERVICE_UNAVAILABLE,
+            message: err.to_string(),
+        })?;
+    for id in ["herdr", "rex", "zellij"] {
+        let Some(label) = runtime.terminal_backend(id).await else {
+            continue;
+        };
+        let available = if id == "rex" {
+            crate::plugins::rex::socket::available(selector, &login).await
+        } else {
+            lightos::target_command_available(selector, id)
+                .await
+                .unwrap_or(false)
+        };
+        if !available {
+            continue;
+        }
         backends.push(SessionBackendInfo {
-            id: "herdr",
-            label: "Herdr",
-            available: true,
-            supports_terminal_transfer: false,
-            lightos_only: true,
-        });
-    }
-    if zellij_available {
-        backends.push(SessionBackendInfo {
-            id: "zellij",
-            label: "zellij",
+            id,
+            label,
             available: true,
             supports_terminal_transfer: false,
             lightos_only: true,
@@ -135,7 +145,7 @@ pub async fn get_session_backends(
 async fn append_hc_backend(
     backends: &mut Vec<SessionBackendInfo>,
     selector: &str,
-) -> Result<(), SessionBackendsError> {
+) -> Result<String, SessionBackendsError> {
     let login_user = lightos::login_user_for_selector(selector, true)
         .await
         .map_err(|error| SessionBackendsError {
@@ -157,7 +167,7 @@ async fn append_hc_backend(
             lightos_only: true,
         });
     }
-    Ok(())
+    Ok(login_user)
 }
 
 fn remote_client_backends() -> Vec<SessionBackendInfo> {

@@ -86,6 +86,7 @@ export function createPaneConnectionLifecycle(options: PaneConnectionLifecycleOp
       && !options.autoRestartEnabled()
       && !options.isHerdr(pane)
       && pane.sessionBackend !== "hc"
+      && pane.sessionBackend !== "rex"
     ) {
       markIdle(pane);
       return;

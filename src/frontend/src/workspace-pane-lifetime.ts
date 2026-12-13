@@ -22,10 +22,10 @@ export function createWorkspacePaneLifetime(options: {
     markPassive(pane: TerminalPane, value: boolean) {
       if (value) passive.add(pane); else passive.delete(pane);
     },
-    mayRestart: (pane: TerminalPane) => pane.sessionBackend !== "hc" && !passive.has(pane),
+    mayRestart: (pane: TerminalPane) => pane.sessionBackend !== "hc" && pane.sessionBackend !== "rex" && !passive.has(pane),
     restore(tab: TerminalTab, state: WorkspacePaneState, existing?: TerminalPane, replay = false): TerminalPane {
       const backend = restoredSessionBackend(state.session_backend);
-      const authority = backend === "hc" ? "server" : normalizeTerminalReplyAuthority(state.terminal_reply_authority);
+      const authority = backend === "hc" || backend === "rex" ? "server" : normalizeTerminalReplyAuthority(state.terminal_reply_authority);
       const reusable = existing && !disposed.has(existing)
         && normalizeSelector(existing.selector) === normalizeSelector(tab.selector)
         && existing.sessionId === state.session_id

@@ -1,4 +1,6 @@
 import "./terminal-input-actions.css";
+import { bindBackendMenuKeyboard } from "./backend-menu-keyboard";
+import { rexMount, attachRex, updateRex, sendRex, rexControl } from "./plugins/rex/view";
 import { createRemoteControlSettings } from "./remote-control/settings-controller";
 import { remoteSessionChoices } from "./remote-control/model";
 import { createMicroVmTerminals } from "./microvm/view";
@@ -545,7 +547,7 @@ import {
   zellijClosePaneInput,
   zellijSplitPaneInput,
   zellijTerminalShortcutInput,
-} from "./zellij-backend";
+} from "./plugins/zellij/backend";
 
 const terminalEncoder = new TextEncoder();
 const REPLAY_INPUT_LOCK_TIMEOUT_MS = 30_000;
@@ -2447,6 +2449,7 @@ function bindActions() {
     event.stopPropagation();
     toggleNewTabMenu();
   });
+  bindBackendMenuKeyboard(elements.newTabButton, elements.newTabMenu, closeNewTabMenu);
   elements.newTabMenu.addEventListener("click", (event) => {
     const button = event.target instanceof Element
       ? event.target.closest<HTMLButtonElement>("[data-new-tab-backend]")
@@ -3958,7 +3961,9 @@ function pluginControlsDisabled(plugin: PluginDescriptor): boolean {
 function pluginEntries(): Map<string, PluginEntry> {
   if (builtinPluginEntries) return builtinPluginEntries;
   const common = { tr, disabled: pluginControlsDisabled };
+  const backend = { refresh: () => { void refreshSessionBackends(selectedSelector); } };
   builtinPluginEntries = createBuiltinPluginEntries({
+    herdr: backend, rex: backend, zellij: backend,
     "file-transfer": { ...common, controller: fileTransfer },
     "ai-chat": {
       ...common, controller: aiChat, voiceReply: aiVoiceReply,
@@ -5949,7 +5954,7 @@ async function mountTerminal(pane: TerminalPane) {
   });
   if (pane.closing) return;
   pane.term = term;
-  term.open(pane.mount);
+  term.open(pane.sessionBackend === "rex" ? rexMount(pane, tr) : pane.mount);
   clipboardRetry.attach();
   applyPaneMouseMode(pane);
   void installPaneResttyPlugins(pane);
@@ -6160,6 +6165,7 @@ async function openSocketPrepared(pane: TerminalPane) {
     pane.remoteKeepaliveStop?.();
     pane.remoteKeepaliveStop = installRemoteClientKeepalive(pane.selector, socket);
     beginReplayInputLock(pane, socket);
+    if (pane.sessionBackend === "rex") attachRex(pane);
     flushPendingInput(pane);
     pane.transport?.notifyConnect();
     sendRestartPolicy(pane);
@@ -6312,7 +6318,11 @@ function handleServerText(pane: TerminalPane, text: string) {
     writeTerminalText(pane, text);
     return;
   }
-  if (event.type === "program-status") {
+  if (event.type === "rex-state") {
+    updateRex(pane, event);
+  } else if (event.type === "rex-denied") {
+    if (pane.sessionBackend === "rex") attachRex(pane);
+  } else if (event.type === "program-status") {
     if (applyProgramStatus(pane, event.records)) { renderTabs(); updateActiveDetails(); }
   } else if (event.type === "ready") {
     pane.sessionStatus = "running";
@@ -6328,6 +6338,7 @@ function handleServerText(pane: TerminalPane, text: string) {
     else markPaneConnected(pane);
   } else if (event.type === "control-state") {
     terminalControl.noteControlState(pane, event);
+    if (pane.sessionBackend === "rex") rexControl(pane, event.controller === true);
   } else if (event.type === "agent-preparing") {
     if (pane.socket) {
       beginReplayInputLock(
@@ -7182,6 +7193,7 @@ function sendHerdrWheelInputNow(pane: TerminalPane, data: string): boolean {
 }
 
 function sendPaneInputDirect(pane: TerminalPane, data: string): boolean {
+  if (pane.sessionBackend === "rex") return sendRex(pane, data);
   const replayPolicy = remoteClientReplayInputPolicy(
     pane.selector,
     pane.replaying,

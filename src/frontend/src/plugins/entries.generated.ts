@@ -5,40 +5,49 @@ import type { PluginSettingsViewState } from "../plugin-views";
 import type { PluginEntry } from "./host";
 import { createEntry as ai_chat, renderSettings as ai_chatSettings, isSettingsOpen as ai_chatSettingsOpen, type EntryResources as ai_chatResources } from "./ai-chat/entry.ts";
 import { createEntry as file_transfer, renderSettings as file_transferSettings, isSettingsOpen as file_transferSettingsOpen, type EntryResources as file_transferResources } from "./file-transfer/entry.ts";
+import { createEntry as herdr, renderSettings as herdrSettings, isSettingsOpen as herdrSettingsOpen, type EntryResources as herdrResources } from "./herdr/entry.ts";
 import { createEntry as lightos_port_forward, renderSettings as lightos_port_forwardSettings, isSettingsOpen as lightos_port_forwardSettingsOpen, type EntryResources as lightos_port_forwardResources } from "./lightos-port-forward/entry.ts";
 import { createEntry as pomodoro, renderSettings as pomodoroSettings, isSettingsOpen as pomodoroSettingsOpen, type EntryResources as pomodoroResources } from "./pomodoro/entry.ts";
 import { createEntry as public_tunnel, renderSettings as public_tunnelSettings, isSettingsOpen as public_tunnelSettingsOpen, type EntryResources as public_tunnelResources } from "./public-tunnel/entry.ts";
+import { createEntry as rex, renderSettings as rexSettings, isSettingsOpen as rexSettingsOpen, type EntryResources as rexResources } from "./rex/entry.ts";
 import { createEntry as terminal_diagnostics, renderSettings as terminal_diagnosticsSettings, isSettingsOpen as terminal_diagnosticsSettingsOpen, type EntryResources as terminal_diagnosticsResources } from "./terminal-diagnostics/entry.ts";
 import { createEntry as terminal_mcp, renderSettings as terminal_mcpSettings, isSettingsOpen as terminal_mcpSettingsOpen, type EntryResources as terminal_mcpResources } from "./terminal-mcp/entry.ts";
 import { createEntry as terminal_transfer, renderSettings as terminal_transferSettings, isSettingsOpen as terminal_transferSettingsOpen, type EntryResources as terminal_transferResources } from "./terminal-transfer/entry.ts";
 import { createEntry as wechat_asr, renderSettings as wechat_asrSettings, isSettingsOpen as wechat_asrSettingsOpen, type EntryResources as wechat_asrResources } from "./wechat-asr/entry.ts";
 import { createEntry as white_noise, renderSettings as white_noiseSettings, isSettingsOpen as white_noiseSettingsOpen, type EntryResources as white_noiseResources } from "./white-noise/entry.ts";
+import { createEntry as zellij, renderSettings as zellijSettings, isSettingsOpen as zellijSettingsOpen, type EntryResources as zellijResources } from "./zellij/entry.ts";
 
 export type BuiltinPluginResources = {
   "ai-chat": ai_chatResources;
   "file-transfer": file_transferResources;
+  "herdr": herdrResources;
   "lightos-port-forward": lightos_port_forwardResources;
   "pomodoro": pomodoroResources;
   "public-tunnel": public_tunnelResources;
+  "rex": rexResources;
   "terminal-diagnostics": terminal_diagnosticsResources;
   "terminal-mcp": terminal_mcpResources;
   "terminal-transfer": terminal_transferResources;
   "wechat-asr": wechat_asrResources;
   "white-noise": white_noiseResources;
+  "zellij": zellijResources;
 };
 
 export function createBuiltinPluginEntries(resources: BuiltinPluginResources): Map<string, PluginEntry> {
   const entries: PluginEntry[] = [
     ai_chat(resources["ai-chat"]),
     file_transfer(resources["file-transfer"]),
+    herdr(resources["herdr"]),
     lightos_port_forward(resources["lightos-port-forward"]),
     pomodoro(resources["pomodoro"]),
     public_tunnel(resources["public-tunnel"]),
+    rex(resources["rex"]),
     terminal_diagnostics(resources["terminal-diagnostics"]),
     terminal_mcp(resources["terminal-mcp"]),
     terminal_transfer(resources["terminal-transfer"]),
     wechat_asr(resources["wechat-asr"]),
     white_noise(resources["white-noise"]),
+    zellij(resources["zellij"]),
   ];
   return new Map(entries.map((entry) => [entry.id, entry]));
 }
@@ -46,12 +55,15 @@ export function createBuiltinPluginEntries(resources: BuiltinPluginResources): M
 export const pluginSettings: Record<string, { render: (plugin: PluginDescriptor, state: PluginSettingsViewState) => string; open: (state: PluginSettingsViewState) => boolean }> = {
   "ai-chat": { render: ai_chatSettings, open: ai_chatSettingsOpen },
   "file-transfer": { render: file_transferSettings, open: file_transferSettingsOpen },
+  "herdr": { render: herdrSettings, open: herdrSettingsOpen },
   "lightos-port-forward": { render: lightos_port_forwardSettings, open: lightos_port_forwardSettingsOpen },
   "pomodoro": { render: pomodoroSettings, open: pomodoroSettingsOpen },
   "public-tunnel": { render: public_tunnelSettings, open: public_tunnelSettingsOpen },
+  "rex": { render: rexSettings, open: rexSettingsOpen },
   "terminal-diagnostics": { render: terminal_diagnosticsSettings, open: terminal_diagnosticsSettingsOpen },
   "terminal-mcp": { render: terminal_mcpSettings, open: terminal_mcpSettingsOpen },
   "terminal-transfer": { render: terminal_transferSettings, open: terminal_transferSettingsOpen },
   "wechat-asr": { render: wechat_asrSettings, open: wechat_asrSettingsOpen },
   "white-noise": { render: white_noiseSettings, open: white_noiseSettingsOpen },
+  "zellij": { render: zellijSettings, open: zellijSettingsOpen },
 };

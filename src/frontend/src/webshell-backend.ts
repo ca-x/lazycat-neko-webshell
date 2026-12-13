@@ -19,6 +19,9 @@ export type WebshellSocketUrlOptions = {
 
 export function webshellTerminalSocketUrl(options: WebshellSocketUrlOptions): URL {
   options = hcAttachOptions(options);
+  if (options.sessionBackend === "rex") {
+    options = { ...options, after: 0, restart: false, terminalReplyAuthority: "server" };
+  }
   const url = new URL("./ws/terminal", window.location.href);
   url.protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
   url.searchParams.set("backend", options.sessionBackend || "webshell");

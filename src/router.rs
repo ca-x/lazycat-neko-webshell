@@ -20,11 +20,6 @@ use crate::config::{
     MAX_CLIPBOARD_IMAGE_BYTES, MAX_FONT_BYTES, MAX_TERMINAL_BACKGROUND_BYTES, MAX_VOICE_INPUT_BYTES,
 };
 use crate::fonts::{delete_font, font_file, list_fonts, upload_font};
-use crate::herdr::{
-    get_herdr_runtime_status, get_herdr_state, herdr_ws, post_herdr_action, post_herdr_handoff,
-    post_herdr_output_sequence, post_herdr_socket,
-};
-use crate::herdr_notifications::post_herdr_lazycat_notification;
 use crate::lightos::{self, AdminInfo};
 use crate::notifications::{get_notifications, post_notification_dismiss, post_notification_read};
 use crate::plugin::http::pomodoro::{
@@ -65,7 +60,7 @@ pub fn build_app(state: Arc<AppState>) -> Router {
         .nest_service("/mcp", terminal_mcp)
         .route("/ws/terminal", get(terminal_ws))
         .route("/ws/action", get(action_ws))
-        .route("/ws/herdr", get(herdr_ws))
+        .merge(crate::plugins::herdr::routes(Arc::clone(&state)))
         .route("/assets/{*path}", get(frontend_asset))
         .route("/fonts/{*path}", get(frontend_font))
         .route("/licenses/{*path}", get(frontend_license))
@@ -98,17 +93,6 @@ pub fn build_app(state: Arc<AppState>) -> Router {
         .route("/api/ai/voice/speech", post(post_voice_speech))
         .route("/api/session-backends", get(get_session_backends))
         .route("/api/workspace", get(get_workspace).put(put_workspace_action))
-        .route("/api/herdr", get(get_herdr_state).post(post_herdr_action))
-        .route("/api/herdr/runtime", get(get_herdr_runtime_status))
-        .route("/api/herdr/machines", get(crate::herdr::machines::list).post(crate::herdr::machines::mutate))
-        .route("/api/herdr/machines/setup", get(crate::herdr::machines::setup))
-        .route("/api/herdr/handoff", post(post_herdr_handoff))
-        .route("/api/herdr/socket", post(post_herdr_socket))
-        .route(
-            "/api/herdr/lazycat-notification",
-            post(post_herdr_lazycat_notification).layer(DefaultBodyLimit::max(4 * 1024)),
-        )
-        .route("/api/herdr/output-sequence", post(post_herdr_output_sequence))
         .route("/api/notifications", get(get_notifications))
         .route(
             "/api/plugins/terminal-mcp/control-state",

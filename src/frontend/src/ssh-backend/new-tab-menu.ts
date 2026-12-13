@@ -111,6 +111,8 @@ export function createSshNewTabMenuController(options: SshNewTabMenuControllerOp
     if (renderOptions.context.sshAvailable) {
       refreshData(renderOptions.context, { force: Boolean(options.root.hidden) });
     }
+    const focusedBackend = document.activeElement instanceof HTMLButtonElement && options.root.contains(document.activeElement)
+      ? document.activeElement.dataset.newTabBackend : undefined;
     options.root.innerHTML = renderSshNewTabMenu({
       ...renderOptions,
       stage,
@@ -122,6 +124,7 @@ export function createSshNewTabMenuController(options: SshNewTabMenuControllerOp
       tr: options.tr,
     });
     options.updateIcons();
+    if (focusedBackend) options.root.querySelector<HTMLButtonElement>(`[data-new-tab-backend="${CSS.escape(focusedBackend)}"]`)?.focus();
   }
 
   function runMenuAction(action: string) {

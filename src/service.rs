@@ -191,15 +191,15 @@ impl CapabilityService for CapabilityServiceImpl {
         })
     }
 
-    async fn get_provider(
+    fn get_provider(
         &self,
         _ctx: RequestContext,
         _request: ServiceRequest<'_, GetProviderRequest>,
-    ) -> ServiceResult<GetProviderResponse> {
-        ConnectResponse::ok(GetProviderResponse {
+    ) -> impl Future<Output = ServiceResult<GetProviderResponse>> {
+        std::future::ready(ConnectResponse::ok(GetProviderResponse {
             provider: MessageField::some(provider_descriptor()),
             ..Default::default()
-        })
+        }))
     }
 
     async fn create_session(
@@ -503,26 +503,26 @@ impl CapabilityService for CapabilityServiceImpl {
         .await
     }
 
-    async fn request_control(
+    fn request_control(
         &self,
         _ctx: RequestContext,
         request: ServiceRequest<'_, RequestControlRequest>,
-    ) -> ServiceResult<RequestControlResponse> {
+    ) -> impl Future<Output = ServiceResult<RequestControlResponse>> {
         let _ = request;
-        Err(ConnectError::unimplemented(
+        std::future::ready(Err(ConnectError::unimplemented(
             "terminal control is managed by websocket connections",
-        ))
+        )))
     }
 
-    async fn release_control(
+    fn release_control(
         &self,
         _ctx: RequestContext,
         request: ServiceRequest<'_, ReleaseControlRequest>,
-    ) -> ServiceResult<ReleaseControlResponse> {
+    ) -> impl Future<Output = ServiceResult<ReleaseControlResponse>> {
         let _ = request;
-        Err(ConnectError::unimplemented(
+        std::future::ready(Err(ConnectError::unimplemented(
             "terminal control is managed by websocket connections",
-        ))
+        )))
     }
 }
 

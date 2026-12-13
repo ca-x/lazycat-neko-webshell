@@ -99,6 +99,9 @@ export function paneMenuActionSupported(
   visiblePaneCount: (tab: TerminalTab) => number,
 ): boolean {
   if (!pane) return false;
+  if (pane.sessionBackend === "rex") {
+    return action === "copy-selection" || action === "paste-clipboard" || action === "close-active-session";
+  }
   if (action === "secret-file") return Boolean(pane.sessionId && !pane.closing && !pane.exited);
   if (tabHasBackend(tab, "herdr")) {
     return action === "split-right"

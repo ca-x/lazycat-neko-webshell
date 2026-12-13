@@ -1,4 +1,11 @@
 //! Replaceable OSC 7501 adapter. All third-party protocol types stay private.
+#![cfg_attr(
+    test,
+    allow(
+        clippy::assert_is_empty,
+        reason = "Empty status tables need no comparison of their records"
+    )
+)]
 
 use std::collections::BTreeMap;
 

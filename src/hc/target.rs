@@ -39,7 +39,11 @@ pub async fn available(selector: &str, login_user: &str) -> anyhow::Result<bool>
     probe(target_command(selector, login_user, &user_script(None))?).await
 }
 
-fn target_command(selector: &str, login_user: &str, script: &str) -> anyhow::Result<Command> {
+pub(crate) fn target_command(
+    selector: &str,
+    login_user: &str,
+    script: &str,
+) -> anyhow::Result<Command> {
     validate_selector(selector).map_err(|err| anyhow::anyhow!("invalid hc selector: {err}"))?;
     ensure!(
         !login_user.trim().is_empty() && !login_user.contains('\0'),

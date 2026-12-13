@@ -67,6 +67,10 @@ fn authorization_error(error: &anyhow::Error) -> Response {
     )
         .into_response()
 }
+#[allow(
+    clippy::result_large_err,
+    reason = "Axum handlers return complete HTTP error responses"
+)]
 pub async fn get(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -78,6 +82,10 @@ pub async fn get(
         .map(Json)
         .map_err(|failure| error(&failure))
 }
+#[allow(
+    clippy::result_large_err,
+    reason = "Axum handlers return complete HTTP error responses"
+)]
 pub async fn post(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,

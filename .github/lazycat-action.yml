@@ -18,7 +18,7 @@ build:
     - kind: node
       version: 24.x
     - kind: rust
-      version: 1.97.1
+      version: 1.100.1
   run_buildscript: true
 
 release:

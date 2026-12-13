@@ -286,19 +286,19 @@ impl ServerHandler for TerminalMcpServer {
             )
     }
 
-    async fn list_tools(
+    fn list_tools(
         &self,
         _request: Option<PaginatedRequestParams>,
         _context: RequestContext<RoleServer>,
-    ) -> Result<ListToolsResult, ErrorData> {
-        Ok(ListToolsResult {
+    ) -> impl Future<Output = Result<ListToolsResult, ErrorData>> {
+        std::future::ready(Ok(ListToolsResult {
             tools: if self.enabled() {
                 terminal_tools()
             } else {
                 Vec::new()
             },
             ..Default::default()
-        })
+        }))
     }
 
     async fn call_tool(

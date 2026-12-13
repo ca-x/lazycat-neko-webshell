@@ -60,6 +60,24 @@ export const BUILTIN_PLUGINS = [
     }
   },
   {
+    "id": "herdr",
+    "frontend": {
+      "entry": "herdr/entry.ts",
+      "tool": false,
+      "icon": "panels-top-left",
+      "nameKey": "backend.herdr",
+      "descriptionKey": "plugin.herdr.description"
+    },
+    "resources": [
+      "ui"
+    ],
+    "configuration": {
+      "version": 1,
+      "metadata": {},
+      "preferences": []
+    }
+  },
+  {
     "id": "lightos-port-forward",
     "frontend": {
       "entry": "lightos-port-forward/entry.ts",
@@ -125,6 +143,24 @@ export const BUILTIN_PLUGINS = [
         "ngrokConfigured",
         "tunnelProviderProfiles"
       ]
+    }
+  },
+  {
+    "id": "rex",
+    "frontend": {
+      "entry": "rex/entry.ts",
+      "tool": false,
+      "icon": "panels-top-left",
+      "nameKey": "backend.rex",
+      "descriptionKey": "plugin.rex.description"
+    },
+    "resources": [
+      "ui"
+    ],
+    "configuration": {
+      "version": 1,
+      "metadata": {},
+      "preferences": []
     }
   },
   {
@@ -257,18 +293,39 @@ export const BUILTIN_PLUGINS = [
       },
       "preferences": []
     }
+  },
+  {
+    "id": "zellij",
+    "frontend": {
+      "entry": "zellij/entry.ts",
+      "tool": false,
+      "icon": "layout-dashboard",
+      "nameKey": "backend.zellij",
+      "descriptionKey": "plugin.zellij.description"
+    },
+    "resources": [
+      "ui"
+    ],
+    "configuration": {
+      "version": 1,
+      "metadata": {},
+      "preferences": []
+    }
   }
 ] as const;
 
 export const PLUGIN_IDS = {
   "AI_CHAT": "ai-chat",
   "FILE_TRANSFER": "file-transfer",
+  "HERDR": "herdr",
   "LIGHTOS_PORT_FORWARD": "lightos-port-forward",
   "POMODORO": "pomodoro",
   "PUBLIC_TUNNEL": "public-tunnel",
+  "REX": "rex",
   "TERMINAL_DIAGNOSTICS": "terminal-diagnostics",
   "TERMINAL_MCP": "terminal-mcp",
   "TERMINAL_TRANSFER": "terminal-transfer",
   "WECHAT_ASR": "wechat-asr",
-  "WHITE_NOISE": "white-noise"
+  "WHITE_NOISE": "white-noise",
+  "ZELLIJ": "zellij"
 } as const;

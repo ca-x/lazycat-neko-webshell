@@ -18,7 +18,7 @@ export function selectableSessionBackends(state: SessionBackendsState | undefine
 }
 
 export function normalizeSessionMode(value: unknown): SessionMode {
-  return value === "hc" || value === "herdr" || value === "zellij" || value === "ssh" ? value : "webshell";
+  return value === "hc" || value === "herdr" || value === "rex" || value === "zellij" || value === "ssh" ? value : "webshell";
 }
 
 export function sessionBackendInstalled(
@@ -69,6 +69,7 @@ export function sessionBackendLabel(id: SessionBackendId, fallback: string, tr: 
   if (id === "webshell") return tr("backend.webshell");
   if (id === "hc") return tr("backend.hc");
   if (id === "herdr") return tr("backend.herdr");
+  if (id === "rex") return tr("backend.rex");
   if (id === "zellij") return tr("backend.zellij");
   return fallback;
 }

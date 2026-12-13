@@ -33,6 +33,10 @@ struct FileResponse {
     path: String,
 }
 
+#[allow(
+    clippy::result_large_err,
+    reason = "Axum handlers return complete HTTP error responses"
+)]
 pub async fn create(
     State(state): State<Arc<AppState>>,
     Query(target): Query<Target>,
@@ -67,6 +71,10 @@ pub async fn create(
     Ok(success(path))
 }
 
+#[allow(
+    clippy::result_large_err,
+    reason = "Axum handlers return complete HTTP error responses"
+)]
 pub async fn remove(
     State(state): State<Arc<AppState>>,
     Json(request): Json<DeleteRequest>,

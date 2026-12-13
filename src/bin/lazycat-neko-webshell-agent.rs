@@ -1,3 +1,11 @@
+#![cfg_attr(
+    test,
+    allow(
+        clippy::assert_is_empty,
+        reason = "Keep shared agent tests independent of element comparison traits"
+    )
+)]
+
 #[path = "../agent_daemon.rs"]
 mod agent_daemon;
 #[path = "../agent_history.rs"]

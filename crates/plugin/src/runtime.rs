@@ -2,7 +2,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use rutis::{BoxFuture, CordisError, Ctx, Effect, FiberState, Plugin, TypeKey};
+use rutis::host::{BoxFuture, CtxHost, DynPlugin, Effect, FiberState, Key, TypeKey};
+use rutis::{Ctx, Error};
 
 use crate::{InvokeReply, InvokeRequest, Manifest, PluginConfiguration, PluginError, Resources};
 use tokio::sync::{Mutex, RwLock};
@@ -10,6 +11,10 @@ use tokio::sync::{Mutex, RwLock};
 /// A trusted native plugin whose resources and lifetime are owned by the host.
 pub trait RuntimePlugin: Send + Sync + 'static {
     fn id(&self) -> &'static str;
+
+    fn terminal_backend(&self) -> Option<&'static str> {
+        None
+    }
 
     fn invoke(&self, _request: InvokeRequest) -> BoxFuture<'_, Result<InvokeReply, PluginError>> {
         Box::pin(async {
@@ -72,37 +77,28 @@ impl std::fmt::Debug for Registration {
 
 struct NativePlugin {
     plugin: Arc<dyn RuntimePlugin>,
-    injects: [TypeKey; 1],
+    resources: Key<Resources>,
     configuration: PluginConfiguration,
 }
 
-impl Plugin for NativePlugin {
+impl DynPlugin for NativePlugin {
     fn name(&self) -> &str {
         self.plugin.id()
     }
-    fn injects(&self) -> &[TypeKey] {
-        &self.injects
+    fn injects(&self) -> Vec<TypeKey> {
+        vec![self.resources.erase()]
     }
-    fn apply<'a>(&'a self, ctx: &'a Ctx) -> BoxFuture<'a, Result<Effect, CordisError>> {
+    fn apply<'a>(&'a self, ctx: &'a Ctx) -> BoxFuture<'a, Result<Effect, Error>> {
         Box::pin(async move {
-            ctx.require_as::<Resources>(self.injects[0].clone())?;
+            ctx.require_at(&self.resources)?;
             let plugin = Arc::clone(&self.plugin);
-            ctx.effect(move || {
-                Effect::AsyncDisposer(Box::new(move || {
-                    Box::pin(async move {
-                        plugin
-                            .shutdown()
-                            .await
-                            .map_err(|err| CordisError::PluginFailed(Box::new(err)))
-                    })
-                }))
-            })?;
+            ctx.effect(move || async move { plugin.shutdown().await.map_err(Error::from) })?;
             self.plugin
                 .configure(self.configuration.clone())
                 .await
-                .map_err(|err| CordisError::PluginFailed(Box::new(err)))?;
-            ctx.provide_as::<dyn RuntimePlugin>(
-                TypeKey::keyed::<dyn RuntimePlugin>(self.plugin.id()),
+                .map_err(Error::from)?;
+            ctx.provide_at::<dyn RuntimePlugin>(
+                Key::dynamic(self.plugin.id()),
                 Arc::clone(&self.plugin),
             )?;
             Ok(Effect::Done)
@@ -166,12 +162,12 @@ impl Runtime {
                 }
             };
             let id = plugin.id();
-            let key = TypeKey::keyed::<Resources>(id);
-            root.provide_as::<Resources>(key.clone(), Arc::new(registration.resources))
+            let key = Key::dynamic(id);
+            root.provide_at::<Resources>(key.clone(), Arc::new(registration.resources))
                 .map_err(runtime_error)?;
             let view = root.plugin(NativePlugin {
                 plugin,
-                injects: [key],
+                resources: key,
                 configuration: registration.configuration,
             });
             match (&view).await {
@@ -203,7 +199,7 @@ impl Runtime {
 
     fn plugin(&self, id: &str) -> Result<Arc<dyn RuntimePlugin>, PluginError> {
         self.root
-            .get_as::<dyn RuntimePlugin>(TypeKey::keyed_dynamic::<dyn RuntimePlugin>(id.to_owned()))
+            .get_at::<dyn RuntimePlugin>(&Key::dynamic(id.to_owned()))
             .ok_or_else(|| {
                 PluginError::unavailable(
                     self.failures
@@ -212,6 +208,15 @@ impl Runtime {
                         .unwrap_or_else(|| format!("plugin is not active: {id}")),
                 )
             })
+    }
+
+    pub async fn terminal_backend(&self, id: &str) -> Option<&'static str> {
+        self.require_open().ok()?;
+        let enabled = self.gates.get(id)?.read().await;
+        if !*enabled {
+            return None;
+        }
+        self.plugin(id).ok()?.terminal_backend()
     }
 
     /// Invoke an enabled plugin while holding its lifecycle read gate.

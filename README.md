@@ -154,6 +154,14 @@ AI Chat 是内置的聊天面板，用来辅助理解和整理终端工作。它
 
 AI Chat 也支持连接远程 MCP 服务，让聊天可以使用外部工具。当前支持 Streamable HTTP 和 SSE 类型的远程 MCP 服务；本地 stdio 类型 MCP 暂不支持。
 
+## Rex 支持
+
+在 LightOS 实例中以登录用户启动 Rex（控制 API 31–37），并安装 `socat` 或 `python3`。WebShell 只连接已有服务，按顺序检查 `/run/user/<uid>/rex/server.sock`、`/run/rex/server.sock` 和 `/var/run/rex/server.sock`。启用 Rex 插件后，刷新目标的终端列表，从新建菜单选择 **Rex**。
+
+工具栏可切换会话和窗口中的终端窗格，或新建会话、窗口。关闭标签只断开连接。重连按原窗格恢复；如果窗格已删除，需手动重新选择。只读连接不能输入、调整远端尺寸或新建会话和窗口。
+
+当前通过控制接口刷新可见 VT 画面，不提供完整历史回滚或原生 Kitty 图形传输。
+
 ## Herdr 支持
 
 如果目标设备安装了 Herdr，Neko Webshell 会在新建标签和设置里显示 Herdr 入口。你可以在 WebShell 界面里切换 Herdr 空间、查看当前空间下的标签、创建新标签、创建新空间或刷新状态。
@@ -245,7 +253,7 @@ unzip -o /tmp/sounds.zip -d /lzcapp/var
 设置里可以调整：
 
 - 界面语言和界面风格。
-- 默认新建终端类型：原生 WebShell、HC、Herdr、zellij 或 SSH（按目标提供的选项显示）。
+- 默认新建终端类型：原生 WebShell、HC、Herdr、Rex、zellij 或 SSH（按目标提供的选项显示）。
 - HC 连接时的历史行数（0 至 10000，默认 1000）。
 - 终端主题、字体、字号、行高、光标。
 - 编程连字、字体微调和终端特效。
@@ -279,7 +287,7 @@ unzip -o /tmp/sounds.zip -d /lzcapp/var
 - 文件能力：通过当前会话的目标实例执行文件读写和上传。
 - 网络能力：LightOS 端口转发、Cloudflare Quick Tunnel、ngrok。
 - LazyCat Rust SDK：[GitHub 源码](https://github.com/lib-x/lzc-sdk-rs)、[crates.io](https://crates.io/crates/lzc-sdk)、[API 文档](https://docs.rs/lzc-sdk)。
-- 可选集成：SSH backend、Herdr socket bridge、zellij 后端检测。
+- 可选集成：SSH backend、Herdr、Rex 和 zellij 后端插件。
 - 打包目标：LazyCat LPK，导出 LightOS WebShell provider。
 
 本地构建：

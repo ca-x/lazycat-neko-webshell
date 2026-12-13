@@ -183,6 +183,7 @@ pub(crate) enum SessionBackend {
     Webshell,
     Hc,
     Herdr,
+    Rex,
     Zellij,
     Ssh,
 }
@@ -428,7 +429,9 @@ pub async fn put_workspace_action(
     let output_limit = normalize_output_frame_limit(request.output_limit);
     let auto_restart = request.auto_restart.unwrap_or(false);
 
-    if let Err(message) = inherit_session_backend(&state, &selector, &mut request) {
+    if let Err(message) = inherit_session_backend(&state, &selector, &mut request)
+        .and_then(|()| validate_backend_plugin(&state, &request))
+    {
         return (StatusCode::BAD_REQUEST, message).into_response();
     }
 
@@ -567,6 +570,7 @@ fn workspace_action_uses_legacy_store(
     match request.session_backend {
         Some(
             SessionBackend::Herdr
+            | SessionBackend::Rex
             | SessionBackend::Zellij
             | SessionBackend::Ssh
             | SessionBackend::Hc,
@@ -984,6 +988,28 @@ pub fn close_workspace_session(
     })
 }
 
+fn validate_backend_plugin(
+    state: &AppState,
+    request: &WorkspaceActionRequest,
+) -> Result<(), String> {
+    if !matches!(
+        request.action,
+        WorkspaceAction::CreateTab | WorkspaceAction::SplitPane
+    ) {
+        return Ok(());
+    }
+    let id = match request.session_backend {
+        Some(SessionBackend::Herdr) => "herdr",
+        Some(SessionBackend::Zellij) => "zellij",
+        Some(SessionBackend::Rex) => "rex",
+        _ => return Ok(()),
+    };
+    state
+        .plugin
+        .require_enabled(id)
+        .map_err(|error| error.to_string())
+}
+
 fn inherit_session_backend(
     state: &AppState,
     selector: &str,
@@ -1284,6 +1310,7 @@ impl WorkspaceRecord {
                 "hc" => SessionBackend::Hc,
                 "herdr" => SessionBackend::Herdr,
                 "zellij" => SessionBackend::Zellij,
+                "rex" => SessionBackend::Rex,
                 "ssh" => SessionBackend::Ssh,
                 _ => return Err("unknown existing session backend".to_owned()),
             };
@@ -1966,6 +1993,7 @@ fn session_record_with_metadata(
             SessionBackend::Webshell => "webshell",
             SessionBackend::Hc => "hc",
             SessionBackend::Herdr => "herdr",
+            SessionBackend::Rex => "rex",
             SessionBackend::Zellij => "zellij",
             SessionBackend::Ssh => "ssh",
         }
@@ -2012,6 +2040,13 @@ fn session_command_for_backend(
         SessionBackend::Herdr => Ok(session_command_for_backend_id(
             selector, login_user, "herdr",
         )),
+        SessionBackend::Rex => {
+            if ssh_backend::is_ssh_selector(selector) || lightos_admin::is_client_selector(selector)
+            {
+                return Err("Rex requires a LightOS target".to_owned());
+            }
+            Ok(session_command_for_backend_id(selector, login_user, "rex"))
+        }
         SessionBackend::Zellij => Ok(session_command_for_backend_id(
             selector, login_user, "zellij",
         )),
@@ -2353,6 +2388,26 @@ mod tests {
             serde_json::to_value(&*state.workspaces.read().unwrap()).unwrap(),
             serde_json::to_value(&*state.sessions.read().unwrap()).unwrap(),
         )
+    }
+
+    #[test]
+    fn rex_tab_preserves_backend_and_login_on_refresh() {
+        let state = test_app_state();
+        let defaults = test_defaults(&state, "alice", SessionBackend::Rex);
+        let (workspace, _) = apply_workspace_action(
+            &state,
+            "demo@owner",
+            &defaults,
+            &action_request("create_tab", None, None),
+        )
+        .unwrap();
+        let pane = &workspace.tabs[0].panes[0];
+        assert_eq!(pane.session_backend, "rex");
+        let mut records = state.sessions.write().unwrap();
+        let record = records.get_mut(&pane.session_id).unwrap();
+        assert!(!crate::state::sync_session_login_user(record, "bob"));
+        assert_eq!(record.metadata[crate::state::METADATA_LOGIN_USER], "alice");
+        assert_eq!(record.command, "rex");
     }
 
     #[test]

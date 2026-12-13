@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const RESTTY_VERSION = "0.3.0";
+const RESTTY_VERSION = "0.3.2";
 const EXPECTED_SHA256 = "2ac53b6ee3ea00f1b4e122cf4fa9ef3f18c5ca7e8a8dd288e8575b87626566f9";
 const EXPECTED_BYTE_LENGTH = 1_058_249;
 const WASM_I32 = 0x7f;
@@ -26,7 +26,7 @@ const REQUIRED_EXPORTS = [
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const resttyRoot = join(projectRoot, "node_modules", "restty");
-const outputPath = join(projectRoot, "vendor", "restty", RESTTY_VERSION, "restty.wasm");
+const outputPath = join(projectRoot, "vendor", "restty", "0.3.0", "restty.wasm");
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main();

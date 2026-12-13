@@ -79,39 +79,33 @@ pub(crate) async fn upgrade(
     })
 }
 
-struct Control {
+pub(crate) struct Control {
     state: Arc<AppState>,
     session: String,
-    connection: Option<String>,
+    pub(crate) connection: Option<String>,
 }
 
 impl Control {
-    fn new(session: &Session, single: bool) -> Result<Self> {
+    pub(crate) fn new(state: &Arc<AppState>, session: &str, single: bool) -> Result<Self> {
         let connection = if single {
-            Some(
-                session
-                    .state
-                    .terminal_control
-                    .connect(&session.record.id)?
-                    .connection_id,
-            )
+            Some(state.terminal_control.connect(session)?.connection_id)
         } else {
             None
         };
         Ok(Self {
-            state: Arc::clone(&session.state),
-            session: session.record.id.clone(),
+            state: Arc::clone(state),
+            session: session.to_owned(),
             connection,
         })
     }
 
-    fn allows_input(&self) -> bool {
+    pub(crate) fn allows_input(&self) -> bool {
         self.connection
             .as_deref()
             .is_none_or(|id| self.state.terminal_control.is_controller(&self.session, id))
     }
 
-    async fn report(&self, socket: &mut WebSocket) -> Result<()> {
+    pub(crate) async fn report(&self, socket: &mut WebSocket) -> Result<()> {
         if let Some(id) = &self.connection
             && let Some(snapshot) = self.state.terminal_control.snapshot(&self.session, id)?
         {
@@ -131,7 +125,11 @@ impl Drop for Control {
 }
 
 async fn serve(socket: &mut WebSocket, session: &Session, request: &AttachRequest) -> Result<()> {
-    let control = Control::new(session, request.single_controller)?;
+    let control = Control::new(
+        &session.state,
+        &session.record.id,
+        request.single_controller,
+    )?;
     let mut client = session.connect().await?;
     let terminal = session.resolve(&mut client, true).await?;
     if terminal["state"] == "finished" {
@@ -213,7 +211,7 @@ async fn serve(socket: &mut WebSocket, session: &Session, request: &AttachReques
     Ok(())
 }
 
-async fn control_changed(updates: &mut Option<tokio::sync::broadcast::Receiver<()>>) {
+pub(crate) async fn control_changed(updates: &mut Option<tokio::sync::broadcast::Receiver<()>>) {
     match updates {
         Some(receiver) => {
             if matches!(

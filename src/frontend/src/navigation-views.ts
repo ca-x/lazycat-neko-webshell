@@ -250,6 +250,7 @@ function tabLabelsSignature(labels: TabViewLabels): string {
 }
 
 function backendIcon(id: SessionBackendId): string {
+  if (id === "rex") return "app-window";
   if (id === "herdr") return "panels-top-left";
   if (id === "zellij") return "layout-dashboard";
   if (id === "ssh") return "key-round";

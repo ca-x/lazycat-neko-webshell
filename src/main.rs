@@ -1,4 +1,11 @@
 #![allow(refining_impl_trait)]
+#![cfg_attr(
+    test,
+    allow(
+        clippy::assert_is_empty,
+        reason = "Collection assertions also cover non-Debug and non-PartialEq elements"
+    )
+)]
 
 use std::net::SocketAddr;
 use std::sync::Arc;

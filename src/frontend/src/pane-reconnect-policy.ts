@@ -35,7 +35,7 @@ export function shouldConnectRestoredPane(
   if (!pane.sessionId || pane.sessionStatus === "closed") return false;
   // Persistent backends can attach to a finished terminal for its final screen.
   // Only an observed process-exit closes this renderer's attach lifecycle.
-  if (pane.sessionBackend === "herdr" || pane.sessionBackend === "hc") {
+  if (pane.sessionBackend === "herdr" || pane.sessionBackend === "hc" || pane.sessionBackend === "rex") {
     return pane.processExitObserved !== true;
   }
   if (pane.sessionStatus === "exited") return false;

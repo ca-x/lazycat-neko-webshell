@@ -1,0 +1,10 @@
+{
+  "id":"zellij", "kind":"terminal-backend", "display_name":"zellij",
+  "description":"Offer zellij sessions in the terminal menu.",
+  "input_schema_json":"{}", "output_schema_json":"{}", "scopes":["terminal"],
+  "accepted_content_types":[], "produced_content_types":[], "enabled":true,
+  "metadata":{"builtin":"true","runtime":"terminal-backend","requiresRuntime":"lightos"},
+  "resources":["ui"],
+  "frontend":{"entry":"zellij/entry.ts","tool":false,"icon":"layout-dashboard","nameKey":"backend.zellij","descriptionKey":"plugin.zellij.description"},
+  "configuration":{"version":1,"metadata":{},"preferences":[]}
+}

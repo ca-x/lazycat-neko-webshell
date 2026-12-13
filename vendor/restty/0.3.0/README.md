@@ -1,7 +1,8 @@
 # Restty WASM 0.3.0
 
 `restty.wasm` is the MIT-licensed terminal core embedded in the npm package
-`restty@0.3.0`. It is used by the Rust provider and lightweight agent to keep
+`restty@0.3.0`. The browser package `restty@0.3.2` embeds the same bytes and
+license. It is used by the Rust provider and lightweight agent to keep
 terminal protocol replies authoritative when no browser is attached and to
 avoid duplicate replies from multiple browser renderers.
 

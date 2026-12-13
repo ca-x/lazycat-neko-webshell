@@ -23,6 +23,22 @@ fn state() -> Arc<AppState> {
 }
 
 #[tokio::test]
+async fn terminal_plugins_follow_independent_runtime_gates() {
+    let state = state();
+    let runtime = state.plugin.runtime(&state).await.unwrap();
+    for (id, label) in [("herdr", "Herdr"), ("rex", "Rex"), ("zellij", "zellij")] {
+        assert_eq!(runtime.terminal_backend(id).await, Some(label));
+        runtime.configure(id, false).await.unwrap();
+        assert_eq!(runtime.terminal_backend(id).await, None);
+        runtime.configure(id, true).await.unwrap();
+        assert_eq!(runtime.terminal_backend(id).await, Some(label));
+    }
+    assert_eq!(runtime.terminal_backend("file-transfer").await, None);
+    state.plugin.shutdown().await.unwrap();
+    assert_eq!(runtime.terminal_backend("rex").await, None);
+}
+
+#[tokio::test]
 async fn every_manifest_registers_and_unknown_file_operations_never_reach_a_target() {
     let state = state();
     let runtime = state.plugin.runtime(&state).await.unwrap();

@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { verifyBrowserDriverNavigation } from "./browser-driver.mjs";
 
 const scenarios = new Map([
+  ["rex", { module: "./rex/run.mjs", exportName: "runRexScenario" }],
   ["asr-providers", { module: "./asr-providers/run.mjs", exportName: "runAsrProviderScenario" }],
   ["herdr-notifications", { module: "./herdr-notifications/run.mjs", exportName: "runHerdrNotificationsScenario" }],
   ["program-status", { module: "./program-status/run.mjs", exportName: "runProgramStatusScenario" }],

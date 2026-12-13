@@ -63,7 +63,7 @@ export async function runHerdrPointerScenario() {
       herdrVersion,
       browserVersion,
       font: basename(fontPath),
-      rendererPackage: "restty@0.3.0",
+      rendererPackage: "restty@0.3.2",
     };
 
     bridge = await startBridge({ pythonBinary, herdrBinary, stateDirectory });

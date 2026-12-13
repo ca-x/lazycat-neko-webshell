@@ -383,10 +383,17 @@ pub fn session_command_for_backend_id(
 ) -> (String, Vec<String>) {
     match backend_id {
         "hc" => ("hc".to_owned(), Vec::new()),
-        "herdr" => program_session_command_for_user(selector, login_user, herdr_launch_script()),
-        "zellij" => {
-            program_session_command_for_user(selector, login_user, &zellij_launch_script(selector))
-        }
+        "rex" => ("rex".to_owned(), Vec::new()),
+        "herdr" => program_session_command_for_user(
+            selector,
+            login_user,
+            crate::plugins::herdr::launch_script(),
+        ),
+        "zellij" => program_session_command_for_user(
+            selector,
+            login_user,
+            &crate::plugins::zellij::launch_script(selector),
+        ),
         _ => default_session_command_for_user(selector, login_user),
     }
 }
@@ -427,7 +434,7 @@ pub fn sync_session_login_user(session: &mut SessionRecord, login_user: &str) ->
         .map_or("webshell", String::as_str)
         .to_owned();
     // HC's saved login is part of its core scope, not a refreshable launch default.
-    if backend_id == "hc" {
+    if matches!(backend_id.as_str(), "hc" | "rex") {
         return false;
     }
     let mut changed = false;
@@ -461,47 +468,6 @@ pub fn sync_session_login_user(session: &mut SessionRecord, login_user: &str) ->
         (true, None) => {}
     }
     changed
-}
-
-fn herdr_launch_script() -> &'static str {
-    r#"unset HERDR_ENV
-if [ -n "${HOME:-}" ] && [ -x "$HOME/.local/bin/herdr" ]; then
-  exec "$HOME/.local/bin/herdr"
-fi
-if [ -n "${HOME:-}" ] && [ -x "$HOME/bin/herdr" ]; then
-  exec "$HOME/bin/herdr"
-fi
-if command -v herdr >/dev/null 2>&1; then
-  exec herdr
-fi
-  echo "Herdr is not installed in this instance."
-  exit 127
-"#
-}
-
-fn zellij_launch_script(selector: &str) -> String {
-    let session_name = format!("webshell-{}", zellij_session_suffix(selector));
-    format!(
-        r#"if ! command -v zellij >/dev/null 2>&1 || ! zellij --version >/dev/null 2>&1; then
-  echo "zellij is not installed in this instance."
-  exit 127
-fi
-exec zellij attach --create {}"#,
-        shell_script_quote(&session_name),
-    )
-}
-
-fn zellij_session_suffix(selector: &str) -> String {
-    selector
-        .chars()
-        .map(|ch| {
-            if ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-') {
-                ch
-            } else {
-                '-'
-            }
-        })
-        .collect()
 }
 
 fn shell_bootstrap_script(login_user: &str) -> String {

@@ -363,6 +363,44 @@ enum ReplayInputDisposition {
     },
 }
 
+async fn attach_external_terminal(
+    state: Arc<AppState>,
+    query: TerminalQuery,
+    ws: WebSocketUpgrade,
+) -> Response {
+    let session_id = query.session_id.unwrap_or_default();
+    let pane_id = query.pane_id.unwrap_or_default();
+    let cols = query.cols.unwrap_or(DEFAULT_COLS);
+    let rows = query.rows.unwrap_or(DEFAULT_ROWS);
+    let single_controller = query.control_mode.as_deref() == Some("single");
+    if query.backend.as_deref() == Some("rex") {
+        return crate::plugins::rex::socket::upgrade(
+            state,
+            ws,
+            session_id,
+            pane_id,
+            cols,
+            rows,
+            single_controller,
+        )
+        .await;
+    }
+    crate::hc::upgrade(
+        state,
+        crate::hc::AttachRequest {
+            session_id,
+            pane_id,
+            cols,
+            rows,
+            single_controller,
+            history_lines: query.hc_history_lines.unwrap_or(1000).min(10_000),
+            display: serde_json::json!({"fg":query.fg,"bg":query.bg,"cursor":query.cursor}),
+        },
+        ws,
+    )
+    .await
+}
+
 pub async fn terminal_ws(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -393,21 +431,13 @@ pub async fn terminal_ws(
         return (StatusCode::BAD_REQUEST, error.to_string()).into_response();
     }
 
-    if query.backend.as_deref() == Some("hc") {
-        return crate::hc::upgrade(
-            state,
-            crate::hc::AttachRequest {
-                session_id: query.session_id.unwrap_or_default(),
-                pane_id: query.pane_id.unwrap_or_default(),
-                cols: query.cols.unwrap_or(DEFAULT_COLS),
-                rows: query.rows.unwrap_or(DEFAULT_ROWS),
-                single_controller: query.control_mode.as_deref() == Some("single"),
-                history_lines: query.hc_history_lines.unwrap_or(1000).min(10_000),
-                display: serde_json::json!({"fg":query.fg,"bg":query.bg,"cursor":query.cursor}),
-            },
-            ws,
-        )
-        .await;
+    if let Some(id @ ("herdr" | "zellij" | "rex")) = query.backend.as_deref()
+        && let Err(error) = state.plugin.require_enabled(id)
+    {
+        return (StatusCode::FORBIDDEN, error.to_string()).into_response();
+    }
+    if matches!(query.backend.as_deref(), Some("rex" | "hc")) {
+        return attach_external_terminal(state, query, ws).await;
     }
 
     if query

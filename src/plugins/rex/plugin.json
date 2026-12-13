@@ -1,0 +1,10 @@
+{
+  "id":"rex", "kind":"terminal-backend", "display_name":"Rex",
+  "description":"Attach to a running Rex server on this target.",
+  "input_schema_json":"{}", "output_schema_json":"{}", "scopes":["terminal"],
+  "accepted_content_types":[], "produced_content_types":[], "enabled":true,
+  "metadata":{"builtin":"true","runtime":"terminal-backend","requiresRuntime":"lightos"},
+  "resources":["ui"],
+  "frontend":{"entry":"rex/entry.ts","tool":false,"icon":"panels-top-left","nameKey":"backend.rex","descriptionKey":"plugin.rex.description"},
+  "configuration":{"version":1,"metadata":{},"preferences":[]}
+}
