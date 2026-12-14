@@ -1,4 +1,4 @@
-import { createElement, Plus, RefreshCw, SquarePlus } from "lucide";
+import { createElement, Plus, Columns2, Rows2, RefreshCw, SquarePlus } from "lucide";
 import type { TerminalPane } from "../../types";
 import type { Translate } from "../host";
 import { choiceLabel, rexInput, selectionKey, type RexState } from "./model";
@@ -46,9 +46,11 @@ function createView(pane: TerminalPane, tr: Translate) {
   };
   const addSession = button(Plus, tr("rex.newSession"), () => request("rex-new-session"));
   const addWindow = button(SquarePlus, tr("rex.newWindow"), () => request("rex-new-window"));
+  const splitRight = button(Columns2, tr("rex.splitRight"), () => request("rex-split-right", session.value, selected));
+  const splitDown = button(Rows2, tr("rex.splitDown"), () => request("rex-split-down", session.value, selected));
   const refresh = button(RefreshCw, tr("rex.refresh"), restore);
-  bar.append(session, addSession, block, addWindow, refresh);
-  const controls = [session, block, addSession, addWindow, refresh];
+  const controls = [session, addSession, block, addWindow, splitRight, splitDown, refresh];
+  bar.append(...controls);
   let selected = "";
   let writable = true;
   let connection: WebSocket | undefined;
@@ -85,6 +87,7 @@ function createView(pane: TerminalPane, tr: Translate) {
       writable = allowed;
       addSession.disabled = !allowed || bar.hasAttribute("aria-busy");
       addWindow.disabled = addSession.disabled || !session.value;
+      splitRight.disabled = splitDown.disabled = addSession.disabled || !selected;
     },
     attach() {
       if (connection !== pane.socket) {
@@ -104,6 +107,7 @@ function createView(pane: TerminalPane, tr: Translate) {
       refresh.disabled = false;
       addSession.disabled = !writable;
       addWindow.disabled = !writable || !state.session;
+      splitRight.disabled = splitDown.disabled = !writable || !selected;
       hint.hidden = Boolean(selected);
       hint.textContent = selected ? "" : tr(state.sessions.length ? "rex.select" : "rex.empty");
       if (!selected) return;

@@ -95,11 +95,24 @@ impl<Stream: AsyncRead + AsyncWrite + Unpin> Client<Stream> {
             .unwrap_or_default();
         let mut panes = Vec::new();
         let mut active = None;
-        if !next.is_empty() {
-            let view = self
-                .call("session.attach", json!({"session_id":next}))
+        if next != self.session
+            && sessions
+                .iter()
+                .any(|item| item["session_id"] == self.session)
+        {
+            self.call("session.detach", json!({"session_id":self.session}))
                 .await?;
-            let view = &view["view"];
+        }
+        if !next.is_empty() {
+            // A fresh control stream must attach before it can operate on blocks.
+            let view = if next == self.session {
+                self.call("session.view", json!({"session_id":next}))
+                    .await?
+            } else {
+                self.call("session.attach", json!({"session_id":next}))
+                    .await?["view"]
+                    .take()
+            };
             for window in view["windows"]
                 .as_array()
                 .context("invalid Rex window list")?
@@ -144,21 +157,9 @@ impl<Stream: AsyncRead + AsyncWrite + Unpin> Client<Stream> {
         )
     }
 
-    pub async fn create(&mut self, window: bool) -> Result<Value> {
+    pub async fn create(&mut self, action: &str) -> Result<Value> {
         let layout = json!({"block":{"flavor":"com.superlogical.terminal.shell"}});
-        if window {
-            ensure!(!self.session.is_empty(), "select a Rex session first");
-            let reply = self
-                .call(
-                    "session.new_window",
-                    json!({"session_id":self.session,"layout":layout,"focus":true}),
-                )
-                .await?;
-            let block = reply["block_ids"][0]
-                .as_str()
-                .context("missing new Rex terminal")?;
-            self.select(&self.session.clone(), block).await
-        } else {
+        if action == "rex-new-session" {
             let reply = self
                 .call(
                     "session.create",
@@ -172,6 +173,29 @@ impl<Stream: AsyncRead + AsyncWrite + Unpin> Client<Stream> {
                 "",
             )
             .await
+        } else {
+            ensure!(!self.session.is_empty(), "select a Rex session first");
+            let mut payload = json!({"session_id":self.session,"layout":layout,"focus":true});
+            let method = match action {
+                "rex-new-window" => "session.new_window",
+                "rex-split-right" | "rex-split-down" => {
+                    ensure!(!self.block.is_empty(), "select a Rex terminal first");
+                    payload["anchor_id"] = json!(self.block);
+                    payload["side"] = json!("after");
+                    payload["direction"] = json!(if action == "rex-split-right" {
+                        "horizontal"
+                    } else {
+                        "vertical"
+                    });
+                    "session.new_split"
+                }
+                _ => bail!("unknown Rex action"),
+            };
+            let reply = self.call(method, payload).await?;
+            let block = reply["block_ids"][0]
+                .as_str()
+                .context("missing new Rex terminal")?;
+            self.select(&self.session.clone(), block).await
         }
     }
 
@@ -203,21 +227,64 @@ impl<Stream: AsyncRead + AsyncWrite + Unpin> Client<Stream> {
     }
 
     pub async fn screen(&mut self) -> Result<String> {
+        timeout(DEADLINE, self.read_screen(self.limit / 2))
+            .await
+            .context("Rex screen timed out")?
+    }
+
+    async fn read_screen(&mut self, max_bytes: usize) -> Result<String> {
         let reply = self
             .terminal(
                 "com.superlogical.terminal.format",
                 json!({
                     "format":"vt", "area":{"from":{"tag":"active","x":0,"y":0}},
                     "extra_cursor":true,"extra_modes":true,"extra_keyboard":true,"extra_style":true,
-                    "extra_scrolling_region":true,"max_bytes":self.limit / 2
+                    "extra_scrolling_region":true,"max_bytes":max_bytes
                 }),
             )
             .await?;
-        ensure!(reply["id"].is_null(), "Rex screen exceeds negotiated limit");
-        Ok(reply["content"]
+        let mut screen = reply["content"]
             .as_str()
             .context("invalid Rex VT screen")?
-            .to_owned())
+            .to_owned();
+        if reply["id"].is_null() {
+            return Ok(screen);
+        }
+        // Zero selects the newest blob, which could belong to a different operation.
+        let id = reply["id"]
+            .as_u64()
+            .filter(|id| *id != 0)
+            .context("invalid Rex blob ID")?;
+        let total = usize::try_from(reply["total"].as_u64().context("missing Rex screen size")?)?;
+        ensure!(
+            total <= 4 << 20 && screen.len() < total,
+            "invalid Rex screen size"
+        );
+        for _ in 0..64 {
+            let part = self
+                .terminal(
+                    "com.superlogical.terminal.blob_read",
+                    json!({"id":id, "offset":screen.len(), "max_bytes":max_bytes}),
+                )
+                .await?;
+            let data = part["data"].as_str().context("invalid Rex screen chunk")?;
+            ensure!(
+                part["id"] == id
+                    && part["total"] == total
+                    && !data.is_empty()
+                    && data.len() <= total - screen.len(),
+                "inconsistent Rex screen chunk"
+            );
+            screen.push_str(data);
+            ensure!(
+                part["eof"] == (screen.len() == total),
+                "inconsistent Rex screen end"
+            );
+            if screen.len() == total {
+                return Ok(screen);
+            }
+        }
+        bail!("too many Rex screen chunks")
     }
 }
 
@@ -230,10 +297,16 @@ mod tests {
     async fn live_round_trip() -> Result<()> {
         let path = std::env::var("NEKO_TEST_REX_SOCKET")?;
         let mut client = Client::connect(tokio::net::UnixStream::connect(&path).await?).await?;
-        let state = client.create(false).await?;
+        let state = client.create("rex-new-session").await?;
         assert_eq!(state["panes"].as_array().unwrap().len(), 1);
-        let state = client.create(true).await?;
+        let state = client.create("rex-new-window").await?;
         assert_eq!(state["panes"].as_array().unwrap().len(), 2);
+        for (action, count) in [("rex-split-right", 3), ("rex-split-down", 4)] {
+            let previous = client.block.clone();
+            let state = client.create(action).await?;
+            assert_eq!(state["panes"].as_array().unwrap().len(), count);
+            assert_ne!(client.block, previous);
+        }
         client.resize(90, 28).await?;
         client.input("printf 'neko%s\\n' rex\r").await?;
         let session = client.session.clone();
@@ -243,8 +316,12 @@ mod tests {
         client.select(&session, &block).await?;
         for _ in 0..30 {
             if client.screen().await?.contains("nekorex") {
+                assert!(client.read_screen(64).await?.contains("nekorex"));
                 client.select(&session, "missing").await?;
                 assert!(client.block.is_empty());
+                client
+                    .call("session.destroy", json!({"session_id":session}))
+                    .await?;
                 return Ok(());
             }
             tokio::time::sleep(Duration::from_millis(100)).await;

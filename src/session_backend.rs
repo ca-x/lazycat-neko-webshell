@@ -118,7 +118,7 @@ pub async fn get_session_backends(
             continue;
         };
         let available = if id == "rex" {
-            crate::plugins::rex::socket::available(selector, &login).await
+            crate::plugins::rex::socket::available(&state, selector, &login).await
         } else {
             lightos::target_command_available(selector, id)
                 .await

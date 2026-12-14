@@ -672,6 +672,8 @@ export const enMessages = {
   "rex.session": "Select session",
   "rex.pane": "Select window and pane",
   "rex.newSession": "New session",
+  "rex.splitRight": "Split right",
+  "rex.splitDown": "Split down",
   "rex.newWindow": "New window",
   "rex.refresh": "Refresh sessions and windows",
   "rex.empty": "No sessions yet. Create a session to begin.",

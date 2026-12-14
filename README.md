@@ -156,9 +156,9 @@ AI Chat 也支持连接远程 MCP 服务，让聊天可以使用外部工具。�
 
 ## Rex 支持
 
-在 LightOS 实例中以登录用户启动 Rex（控制 API 31–37），并安装 `socat` 或 `python3`。WebShell 只连接已有服务，按顺序检查 `/run/user/<uid>/rex/server.sock`、`/run/rex/server.sock` 和 `/var/run/rex/server.sock`。启用 Rex 插件后，刷新目标的终端列表，从新建菜单选择 **Rex**。
+在 LightOS 实例中以登录用户启动 Rex（控制 API 31–37），并安装 `socat` 或 `python3`。WebShell 只连接已有服务，按顺序检查 `/run/user/<uid>/rex/server.sock`、当前实例和登录用户的 HC 专属运行目录下的 `rex/server.sock`、`/run/rex/server.sock` 和 `/var/run/rex/server.sock`。启用 Rex 插件后，刷新目标的终端列表，从新建菜单选择 **Rex**。
 
-工具栏可切换会话和窗口中的终端窗格，或新建会话、窗口。关闭标签只断开连接。重连按原窗格恢复；如果窗格已删除，需手动重新选择。只读连接不能输入、调整远端尺寸或新建会话和窗口。
+工具栏可切换会话和窗口中的终端窗格，或新建会话、窗口。向右或向下分屏会在 Rex 中拆分当前窗格，WebShell 显示新窗格，可通过下拉框切换。关闭标签只断开连接。重连按原窗格恢复；如果窗格已删除，需手动重新选择。只读连接不能输入、调整远端尺寸或新建会话、窗口和分屏。
 
 当前通过控制接口刷新可见 VT 画面，不提供完整历史回滚或原生 Kitty 图形传输。
 

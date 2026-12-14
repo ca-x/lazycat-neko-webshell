@@ -18,11 +18,14 @@ use crate::validation::validate_size;
 const CHECK: &str = r#"set -eu
 [ "$(id -u)" = "$1" ] && [ "$(id -g)" = "$2" ] || exit 126
 cd "$HOME"
-for path in "/run/user/$1/rex/server.sock" /run/rex/server.sock /var/run/rex/server.sock; do
+runtime="/tmp/neko-hc-$1-@scope@"
+if [ -L "$runtime" ] || [ "$(stat -c '%u:%a' "$runtime" 2>/dev/null || :)" != "$1:700" ]; then
+  runtime="/run/user/$1"
+fi
+for path in "/run/user/$1/rex/server.sock" "$runtime/rex/server.sock" /run/rex/server.sock /var/run/rex/server.sock; do
   if [ -S "$path" ] && [ -w "$path" ]; then break; fi
 done
 [ -S "$path" ] && [ -w "$path" ] || exit 1
-command -v socat >/dev/null || command -v python3 >/dev/null || exit 1
 "#;
 const RELAY: &str = r#"if command -v socat >/dev/null; then exec socat STDIO "UNIX-CONNECT:$path"; fi
 exec python3 -I -S -c '
@@ -40,15 +43,23 @@ while True:
 ' "$path""#;
 static CONNECTIONS: LazyLock<Arc<Semaphore>> = LazyLock::new(|| Arc::new(Semaphore::new(32)));
 
-pub async fn available(selector: &str, login: &str) -> bool {
-    let Ok(mut command) = target_command(selector, login, CHECK) else {
+fn relay_command(state: &AppState, selector: &str, login: &str) -> Result<tokio::process::Command> {
+    let scope = crate::hc::runtime_scope(state, selector, login)?;
+    target_command(
+        selector,
+        login,
+        &format!("{CHECK}{RELAY}").replace("@scope@", &scope),
+    )
+}
+
+pub async fn available(state: &AppState, selector: &str, login: &str) -> bool {
+    let Ok(mut command) = relay_command(state, selector, login) else {
         return false;
     };
-    command
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    matches!(timeout(Duration::from_secs(4), command.status()).await, Ok(Ok(status)) if status.success())
+    matches!(
+        timeout(Duration::from_secs(4), connect(&mut command)).await,
+        Ok(Ok(_))
+    )
 }
 
 struct Viewer {
@@ -139,27 +150,33 @@ async fn send(socket: &mut WebSocket, value: Value) -> Result<()> {
     Ok(())
 }
 
-fn start_relay(selector: &str, login: &str) -> Result<tokio::process::Child> {
-    target_command(selector, login, &format!("{CHECK}{RELAY}"))?
+type Relay = tokio::io::Join<tokio::process::ChildStdout, tokio::process::ChildStdin>;
+
+async fn connect(
+    command: &mut tokio::process::Command,
+) -> Result<(tokio::process::Child, Client<Relay>)> {
+    let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .context("cannot start Rex relay")
+        .context("cannot start Rex relay")?;
+    let stream = tokio::io::join(
+        child.stdout.take().context("missing relay output")?,
+        child.stdin.take().context("missing relay input")?,
+    );
+    let client = Client::connect(stream)
+        .await
+        .context("cannot connect to Rex (control API 31–37)")?;
+    Ok((child, client))
 }
 
 impl Viewer {
     async fn serve(mut self, socket: &mut WebSocket, selector: &str, login: &str) -> Result<()> {
         let control = Control::new(&self.state, &self.id, self.single)?;
         let mut updates = self.state.terminal_control.subscribe(&self.id);
-        let mut child = start_relay(selector, login)?;
-        let stream = tokio::io::join(
-            child.stdout.take().context("missing relay output")?,
-            child.stdin.take().context("missing relay input")?,
-        );
-        let mut client = Client::connect(stream)
-            .await
-            .context("cannot connect to Rex (control API 31–37)")?;
+        let (_child, mut client) =
+            connect(&mut relay_command(&self.state, selector, login)?).await?;
         control.report(socket).await?;
         let ready = json!({"type":"ready","session_id":self.id,"cols":self.cols,"rows":self.rows});
         send(socket, ready).await?;
@@ -188,8 +205,10 @@ impl Viewer {
                     let kind = value["type"].as_str().unwrap_or_default();
                     let writable = control.allows_input();
                     match kind {
-                        "rex-select" | "rex-new-session" | "rex-new-window" => {
-                            if kind != "rex-select" && !writable {
+                        "rex-select" | "rex-new-session" | "rex-new-window" | "rex-split-right" | "rex-split-down" => {
+                            let stale_split = kind.starts_with("rex-split-") && (client.block.is_empty()
+                                || value["session"] != client.session || value["block"] != client.block);
+                            if kind != "rex-select" && (!writable || stale_split) {
                                 control.report(socket).await?;
                                 send(socket, json!({"type":"rex-denied"})).await?;
                                 continue;
@@ -199,7 +218,7 @@ impl Viewer {
                                 let block = value["block"].as_str().unwrap_or_default();
                                 client.select(session, block).await?
                             } else {
-                                client.create(kind == "rex-new-window").await?
+                                client.create(kind).await?
                             };
                             if !client.block.is_empty() && control.allows_input() {
                                 client.resize(self.cols, self.rows).await?;
@@ -258,4 +277,40 @@ async fn paint_screen(socket: &mut WebSocket, screen: &str) -> Result<()> {
     )
     .await??;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::os::unix::{fs::PermissionsExt, net::UnixListener};
+    use std::process::Command;
+
+    #[test]
+    fn selects_only_the_matching_private_hc_runtime() {
+        let scope = uuid::Uuid::new_v4().simple().to_string();
+        let root = std::env::temp_dir().join(format!("rex-{scope}"));
+        let runtime = root.join("hc");
+        fs::create_dir_all(runtime.join("rex")).unwrap();
+        let _listener = UnixListener::bind(runtime.join("rex/server.sock")).unwrap();
+        let probe = |candidate: &str| {
+            let script = super::CHECK
+                .replace("/tmp/neko-hc-$1-@scope@", "$HOME/@scope@")
+                .replace("@scope@", candidate)
+                .replace("/run/", "$HOME/run/");
+            Command::new("/bin/sh")
+                .env("HOME", &root)
+                .args(["-c", &format!("set -- \"$(id -u)\" \"$(id -g)\"\n{script}")])
+                .status()
+                .unwrap()
+                .success()
+        };
+        fs::set_permissions(&runtime, fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(probe("hc"));
+        assert!(!probe("other"));
+        std::os::unix::fs::symlink(&runtime, root.join("link")).unwrap();
+        assert!(!probe("link"));
+        fs::set_permissions(&runtime, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(!probe("hc"));
+        fs::remove_dir_all(root).unwrap();
+    }
 }

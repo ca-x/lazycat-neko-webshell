@@ -315,6 +315,10 @@ fn provider_id(state: &AppState) -> Result<String> {
     Ok(id)
 }
 
+pub(crate) fn runtime_scope(state: &AppState, selector: &str, login: &str) -> Result<String> {
+    Ok(scope(&provider_id(state)?, selector, login))
+}
+
 fn scope(provider: &str, selector: &str, login: &str) -> String {
     model::digest_hex(format!("{provider}\0{selector}\0{login}").as_bytes())[..32].to_owned()
 }

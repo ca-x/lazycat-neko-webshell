@@ -5,7 +5,7 @@
 .rex-surface { min-height: 0; min-width: 0; }
 .rex-bar {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) auto minmax(0, 3fr) auto auto;
+  grid-template-columns: minmax(0, 2fr) auto minmax(0, 3fr) repeat(4, auto);
   align-items: center;
   gap: 4px;
   padding-bottom: 6px;
@@ -34,4 +34,11 @@
   text-align: center;
   color: var(--term-fg);
   pointer-events: none;
+}
+
+.terminal-mount.rex-viewer { container-type: inline-size; }
+@container (max-width: 420px) {
+  .rex-bar { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+  .rex-bar select { grid-row: 1; grid-column: span 5; }
+  .rex-bar button { grid-row: 2; grid-column: span 2; justify-self: center; }
 }

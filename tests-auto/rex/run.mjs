@@ -26,7 +26,14 @@ export async function runRexScenario() {
     assert.equal(await browser.evaluate("qa.missing(); qa.write()"), false);
     assert.equal(await browser.evaluate("qa.reconnect(); qa.sent.at(-1).block"), "b2");
     await browser.evaluate("qa.switch()");
+    for (const [label, type] of [["splitRight", "rex-split-right"], ["splitDown", "rex-split-down"]]) {
+      await browser.command(["click", `button[aria-label="rex.${label}"]`]);
+      assert.deepEqual(await browser.evaluate("qa.sent.at(-1)"), { type, session: "s1", block: "b2" });
+      assert.equal(await browser.evaluate("qa.write()"), false);
+      await browser.evaluate("qa.switch()");
+    }
     assert.equal(await browser.evaluate("qa.observe(); qa.write()"), false);
+    assert.equal(await browser.evaluate(`document.querySelectorAll('.rex-bar button[aria-label^="rex.split"]:disabled').length`), 2);
     assert.equal(await browser.evaluate("qa.reconnect(); qa.sent.at(-1).block"), "b2");
     return { status: "passed", name: "rex" };
   } finally {

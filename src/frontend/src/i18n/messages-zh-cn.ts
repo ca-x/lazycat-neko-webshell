@@ -674,6 +674,8 @@ export const zhCNMessages = {
   "rex.session": "选择会话",
   "rex.pane": "选择窗口和窗格",
   "rex.newSession": "新建会话",
+  "rex.splitRight": "向右分屏",
+  "rex.splitDown": "向下分屏",
   "rex.newWindow": "新建窗口",
   "rex.refresh": "刷新会话和窗口",
   "rex.empty": "暂无会话，请新建会话。",

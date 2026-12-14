@@ -143,9 +143,9 @@ AI Chat can also connect to remote MCP servers so chat can use external tools. S
 
 ## Rex Support
 
-Start Rex (control API 31–37) as the login user in the LightOS instance and install either `socat` or `python3`. WebShell only connects to an existing service. It checks `/run/user/<uid>/rex/server.sock`, `/run/rex/server.sock`, then `/var/run/rex/server.sock`. Enable the Rex plugin, refresh the target's terminal list and choose **Rex** from the new tab menu.
+Start Rex (control API 31–37) as the login user in the LightOS instance and install either `socat` or `python3`. WebShell only connects to an existing service. It checks `/run/user/<uid>/rex/server.sock`, `rex/server.sock` in the current target and login user’s private HC runtime directory, `/run/rex/server.sock`, then `/var/run/rex/server.sock`. Enable the Rex plugin, refresh the target's terminal list and choose **Rex** from the new tab menu.
 
-Use the toolbar to select a session and a terminal pane by window, or create a session or window. Closing a tab only detaches. Reconnecting restores the selected pane; if it no longer exists, choose another explicitly. Read-only viewers cannot send input, resize the remote terminal or create sessions or windows.
+Use the toolbar to select a session and a terminal pane by window, or create a session or window. Split right and Split down split the selected pane in Rex. WebShell displays the new pane and lets you switch using the dropdown. Closing a tab only detaches. Reconnecting restores the selected pane; if it no longer exists, choose another explicitly. Read-only viewers cannot send input, resize the remote terminal or create sessions, windows or splits.
 
 The control interface refreshes the visible VT screen. Full scrollback and native Kitty graphics transport are not supported.
 
