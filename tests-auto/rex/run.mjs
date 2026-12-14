@@ -11,6 +11,35 @@ export async function runRexScenario() {
     await server.listen();
     await browser.open(`http://127.0.0.1:${server.httpServer.address().port}/tests-auto/rex/fixture.html`);
     await browser.waitFor("window.qa?.sent.length === 1");
+    await browser.command(["set", "viewport", "960", "180"]);
+    for (const [theme, bg, fg] of [["dark", "#14131a", "#dedde3"], ["light", "#fafafa", "#202124"]]) {
+      await browser.evaluate(`{
+        const style = document.querySelector("#pane").style;
+        style.setProperty("--term-bg", "${bg}");
+        style.setProperty("--term-fg", "${fg}");
+        style.setProperty("--menu-bg", "${fg}");
+        style.setProperty("--menu-text", "${bg}");
+      }`);
+      await browser.command(["hover", ".rex-bar button[aria-label='rex.splitRight']"]);
+      const contrast = await browser.evaluate(`(() => {
+        const ctx = document.createElement("canvas").getContext("2d");
+        function luminance(color) {
+          ctx.clearRect(0, 0, 1, 1);
+          ctx.fillStyle = color;
+          ctx.fillRect(0, 0, 1, 1);
+          const pixel = ctx.getImageData(0, 0, 1, 1).data;
+          if (pixel[3] !== 255) return -1;
+          const [r, g, b] = Array.from(pixel, n => n / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+          return .2126 * r + .7152 * g + .0722 * b;
+        }
+        return Array.from(document.querySelectorAll(".rex-bar :is(select,button,option)"), el => {
+          const ink = luminance(getComputedStyle(el.querySelector("svg") || el).color);
+          const fill = luminance(getComputedStyle(el).backgroundColor);
+          return fill < 0 || ink < 0 ? 0 : (ink + .05) / (fill + .05);
+        });
+      })()`);
+      assert.ok(contrast.every(ratio => theme === "dark" ? ratio >= 4.5 : ratio > 0 && ratio <= 1 / 4.5), theme + ": " + contrast);
+    }
     await browser.command(["focus", "#toggle"]);
     await browser.command(["press", "ArrowDown"]);
     await browser.command(["press", "ArrowDown"]);

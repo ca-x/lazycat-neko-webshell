@@ -1,33 +1,57 @@
 .terminal-mount.rex-viewer {
+  container-type: inline-size;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
 }
 .rex-surface { min-height: 0; min-width: 0; }
 .rex-bar {
+  /* The terminal can use a different theme from the application menus. */
+  --rex-base: var(--term-bg, #050a12);
+  --rex-ink: var(--term-fg, #edf2f7);
+  --rex-fill: color-mix(in srgb, var(--rex-ink) 7%, var(--rex-base));
+  --rex-line: color-mix(in srgb, var(--rex-ink) 25%, var(--rex-base));
+  position: relative;
+  z-index: 1;
   display: grid;
   grid-template-columns: minmax(0, 2fr) auto minmax(0, 3fr) repeat(5, auto);
   align-items: center;
   gap: 4px;
   padding-bottom: 6px;
-  color: var(--menu-text);
+  color: var(--rex-ink);
+}
+@supports (color: contrast-color(white)) {
+  .rex-bar {
+    --rex-ink: color-mix(in srgb, contrast-color(var(--rex-base)) 80%, var(--rex-base));
+  }
 }
 .rex-bar :is(button, select) {
   min-width: 0;
+  min-height: 0;
   height: 32px;
-  border: 1px solid transparent;
+  border: 1px solid var(--rex-line);
   border-radius: 7px;
-  background: var(--menu-bg);
+  background: var(--rex-fill);
+  box-shadow: none;
   color: inherit;
   font: inherit;
   font-size: 13px;
   cursor: pointer;
 }
-.rex-bar select { padding-inline: 6px; border-color: var(--menu-border); text-overflow: ellipsis; }
+.rex-bar select { padding-inline: 8px; text-overflow: ellipsis; }
+.rex-bar select option { background: var(--rex-base); color: var(--rex-ink); }
 .rex-bar button { display: grid; place-items: center; aspect-ratio: 1; padding: 0; }
 .rex-bar svg { width: 16px; height: 16px; }
-.rex-bar :disabled { opacity: .55; cursor: default; }
-.rex-bar :enabled:hover { background-color: var(--menu-hover-bg); }
-.rex-bar :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rex-bar :disabled { opacity: 1; color: color-mix(in srgb, var(--rex-ink) 65%, var(--rex-base)); cursor: not-allowed; }
+.rex-bar :enabled:hover {
+  background-color: color-mix(in srgb, var(--rex-ink) 14%, var(--rex-base));
+  border-color: color-mix(in srgb, var(--rex-ink) 55%, var(--rex-base));
+}
+.rex-bar :enabled:active { background-color: color-mix(in srgb, var(--rex-ink) 18%, var(--rex-base)); }
+.rex-bar :focus-visible {
+  outline: 2px solid var(--rex-ink);
+  outline-offset: -2px;
+  box-shadow: none;
+}
 .rex-hint {
   position: absolute;
   inset: 50% 12px auto;
@@ -36,7 +60,6 @@
   pointer-events: none;
 }
 
-.terminal-mount.rex-viewer { container-type: inline-size; }
 @container (max-width: 420px) {
   .rex-bar { grid-template-columns: repeat(12, minmax(0, 1fr)); }
   .rex-bar select { grid-row: 1; grid-column: span 6; }
