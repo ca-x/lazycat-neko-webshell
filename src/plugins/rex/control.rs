@@ -10,6 +10,13 @@ use tokio_tungstenite::{
     tungstenite::{Message, client::IntoClientRequest, protocol::WebSocketConfig},
 };
 
+#[path = "workspace.rs"]
+mod workspace;
+
+#[derive(Debug, thiserror::Error)]
+#[error("Rex {0}: {1}")]
+pub(super) struct Rejected(&'static str, String);
+
 const PROTOCOL: &str = "rex.control.v1";
 const DEADLINE: Duration = Duration::from_secs(8);
 const TERMINAL: &str = "com.superlogical.terminal";
@@ -18,6 +25,8 @@ pub struct Client<Stream> {
     socket: WebSocketStream<Stream>,
     sequence: u64,
     limit: usize,
+    pub dirty: bool,
+    window: String,
     pub session: String,
     pub block: String,
 }
@@ -29,7 +38,7 @@ impl<Stream: AsyncRead + AsyncWrite + Unpin> Client<Stream> {
             request.headers_mut().insert("Sec-WebSocket-Protocol", PROTOCOL.parse()?);
             let config = WebSocketConfig::default().max_message_size(Some(2 << 20)).max_frame_size(Some(2 << 20));
             let (socket, _) = tokio_tungstenite::client_async_with_config(request, stream, Some(config)).await?;
-            let mut client = Self {socket, sequence: 0, limit: 1 << 20, session: String::new(), block: String::new()};
+            let mut client = Self {socket, dirty: false, window: String::new(), sequence: 0, limit: 1 << 20, session: String::new(), block: String::new()};
             let hello = json!({"type":"hello","api_revision":37,"api_min_revision":31,"client":{"name":"Neko WebShell"}});
             client.socket.send(Message::Text(hello.to_string().into())).await?;
             let welcome = client.read().await?;
@@ -63,6 +72,9 @@ impl<Stream: AsyncRead + AsyncWrite + Unpin> Client<Stream> {
             loop {
                 let reply = self.read().await?;
                 if reply["type"] == "event" {
+                    let event = &reply["payload"];
+                    self.dirty |= event["type"] == "session_destroyed"
+                        || event["payload"]["event"]["type"] == "session_view_changed";
                     continue;
                 }
                 ensure!(
@@ -70,10 +82,14 @@ impl<Stream: AsyncRead + AsyncWrite + Unpin> Client<Stream> {
                     "unexpected Rex response"
                 );
                 if !reply["error"].is_null() {
-                    bail!(
-                        "Rex {method}: {}",
-                        reply["error"]["code"].as_str().unwrap_or("request failed")
-                    );
+                    return Err(Rejected(
+                        method,
+                        reply["error"]["code"]
+                            .as_str()
+                            .unwrap_or("request failed")
+                            .to_owned(),
+                    )
+                    .into());
                 }
                 return Ok(reply["payload"].clone());
             }
@@ -83,6 +99,7 @@ impl<Stream: AsyncRead + AsyncWrite + Unpin> Client<Stream> {
     }
 
     pub async fn select(&mut self, session: &str, block: &str) -> Result<Value> {
+        self.dirty = false;
         let list = self.call("session.list", json!({})).await?;
         let sessions = list["sessions"]
             .as_array()
@@ -121,9 +138,13 @@ impl<Stream: AsyncRead + AsyncWrite + Unpin> Client<Stream> {
                     active = window["focused_block_id"].as_str().map(str::to_owned);
                 }
                 for layer in window["layers"].as_array().into_iter().flatten() {
+                    let rects = workspace::rectangles(&layer["layout"]);
                     for item in layer["blocks"].as_array().into_iter().flatten() {
                         if item["creator_name"] == TERMINAL && item["block_id"].is_string() {
-                            panes.push(json!({"id":item["block_id"],"window":window["label"],"label":item["label"]}));
+                            panes.push(json!({"id":item["block_id"],"layer":layer["layer_id"],
+                                "rect":rects.get(item["block_id"].as_str().unwrap_or_default()),"window":window["label"],"windowId":window["window_id"],
+                                "focused":window["window_id"] == view["active_window_id"] && item["block_id"] == window["focused_block_id"],
+                                "zoomed":window["zoomed_block_id"] == item["block_id"],"label":item["label"]}));
                         }
                     }
                 }
@@ -148,6 +169,12 @@ impl<Stream: AsyncRead + AsyncWrite + Unpin> Client<Stream> {
             .and_then(|item| item["id"].as_str())
             .unwrap_or_default()
             .clone_into(&mut self.block);
+        panes
+            .iter()
+            .find(|item| item["id"] == self.block)
+            .and_then(|item| item["windowId"].as_str())
+            .unwrap_or_default()
+            .clone_into(&mut self.window);
         let choices: Vec<_> = sessions
             .iter()
             .map(|entry| json!({"id":entry["session_id"],"label":entry["label"]}))
@@ -243,6 +270,28 @@ impl<Stream: AsyncRead + AsyncWrite + Unpin> Client<Stream> {
                 }),
             )
             .await?;
+        self.read_blob(&reply, max_bytes).await
+    }
+
+    pub async fn history(&mut self) -> Result<String> {
+        timeout(DEADLINE, async {
+            let max_bytes = self.limit / 2;
+            let reply = self
+                .terminal(
+                    "com.superlogical.terminal.format",
+                    json!({"format":"text","trim":true,"unwrap":true,"max_bytes":max_bytes}),
+                )
+                .await?;
+            if reply["total"].as_u64().is_some_and(|total| total > 4 << 20) {
+                return Err(Rejected("history", "too_large".to_owned()).into());
+            }
+            self.read_blob(&reply, max_bytes).await
+        })
+        .await
+        .context("Rex history timed out")?
+    }
+
+    async fn read_blob(&mut self, reply: &Value, max_bytes: usize) -> Result<String> {
         let mut screen = reply["content"]
             .as_str()
             .context("invalid Rex VT screen")?
@@ -307,7 +356,47 @@ mod tests {
             assert_eq!(state["panes"].as_array().unwrap().len(), count);
             assert_ne!(client.block, previous);
         }
+        let layout = client.refresh().await?;
+        let selected = layout["panes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == client.block)
+            .unwrap();
+        assert!(selected["rect"].is_array());
+        let peer = &layout["panes"][2]["id"];
+        for _ in 0..2 {
+            client.manage(&json!({"action":"swap","session":client.session,"block":client.block,"other":peer})).await?;
+        }
+        for action in [
+            "rename-session",
+            "rename-window",
+            "rename-pane",
+            "focus",
+            "zoom",
+            "zoom",
+            "clear",
+        ] {
+            let state = client
+                .manage(
+                    &json!({"action":action,"session":client.session,"block":client.block,
+                "window":client.window,"label":"Neko QA","confirmed":true}),
+                )
+                .await?;
+            assert!(!state["block"].as_str().unwrap().is_empty());
+        }
+        assert!(
+            client
+                .manage(
+                    &json!({"action":"close-pane","session":client.session,"block":client.block})
+                )
+                .await
+                .is_err()
+        );
+        assert!(client.manage(&json!({"action":"close-pane","session":client.session,"block":"old","confirmed":true})).await.is_err());
         client.resize(90, 28).await?;
+        assert_eq!(client.details().await?["columns"], 90);
+        assert!(client.status().await?.is_array());
         client.input("printf 'neko%s\\n' rex\r").await?;
         let session = client.session.clone();
         let block = client.block.clone();
@@ -316,12 +405,22 @@ mod tests {
         client.select(&session, &block).await?;
         for _ in 0..30 {
             if client.screen().await?.contains("nekorex") {
+                assert!(client.history().await?.contains("nekorex"));
                 assert!(client.read_screen(64).await?.contains("nekorex"));
                 client.select(&session, "missing").await?;
                 assert!(client.block.is_empty());
-                client
-                    .call("session.destroy", json!({"session_id":session}))
-                    .await?;
+                client.select(&session, &block).await?;
+                let mut other = Client::connect(
+                    tokio::net::UnixStream::connect(std::env::var("NEKO_TEST_REX_SOCKET")?).await?,
+                )
+                .await?;
+                other.select(&session, &block).await?;
+                other.manage(&json!({"action":"close-pane","session":session,"block":block,"confirmed":true})).await?;
+                assert_eq!(client.refresh().await?["block"], "");
+                client.select(&session, "").await?;
+                client.manage(&json!({"action":"close-window","session":session,"window":client.window,"block":client.block,"confirmed":true})).await?;
+                client.manage(&json!({"action":"close-session","session":session,"block":client.block,"confirmed":true})).await?;
+                assert!(client.session.is_empty());
                 return Ok(());
             }
             tokio::time::sleep(Duration::from_millis(100)).await;

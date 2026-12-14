@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use tokio::sync::Semaphore;
 use tokio::time::{Instant, timeout};
 
-use super::control::Client;
+use super::control::{Client, Rejected};
 use crate::hc::{Control, control_changed, target::target_command};
 use crate::state::{AppState, METADATA_LOGIN_USER};
 use crate::validation::validate_size;
@@ -171,7 +171,115 @@ async fn connect(
     Ok((child, client))
 }
 
+#[derive(Default)]
+struct Monitor {
+    catalog: Value,
+    records: Value,
+    ticks: u8,
+}
+
+impl Monitor {
+    async fn status(
+        &mut self,
+        socket: &mut WebSocket,
+        client: &mut Client<Relay>,
+        replace: bool,
+    ) -> Result<()> {
+        let records = match client.status().await {
+            Ok(records) => records,
+            Err(err) if err.is::<Rejected>() => json!([]),
+            Err(err) => return Err(err),
+        };
+        if replace || records != self.records {
+            send(socket, json!({"type":"program-status","records":records})).await?;
+            self.records = records;
+        }
+        Ok(())
+    }
+
+    async fn refresh(&mut self, socket: &mut WebSocket, client: &mut Client<Relay>) -> Result<()> {
+        self.ticks = (self.ticks + 1) % 6;
+        if client.dirty || self.ticks == 0 {
+            let mut state = client.refresh().await?;
+            if state != self.catalog {
+                self.catalog = state.clone();
+                state["passive"] = json!(true);
+                send(socket, state).await?;
+            }
+        }
+        self.status(socket, client, false).await
+    }
+
+    async fn inspect(
+        &self,
+        socket: &mut WebSocket,
+        client: &mut Client<Relay>,
+        history: bool,
+    ) -> Result<()> {
+        let mut state = self.catalog.clone();
+        state["passive"] = json!(true);
+        let result = if history {
+            client.history().await.map(Value::String)
+        } else {
+            client.details().await
+        };
+        match result {
+            Ok(value) => state[if history { "history" } else { "details" }] = value,
+            Err(err) if err.is::<Rejected>() => state["notice"] = json!(err.to_string()),
+            Err(err) => return Err(err),
+        }
+        send(socket, state).await
+    }
+}
+
 impl Viewer {
+    async fn perform(
+        &self,
+        socket: &mut WebSocket,
+        client: &mut Client<Relay>,
+        monitor: &mut Monitor,
+        control: &Control,
+        value: &Value,
+    ) -> Result<Option<String>> {
+        let kind = value["type"].as_str().unwrap_or_default();
+        let result = match kind {
+            "rex-select" => {
+                client
+                    .select(
+                        value["session"].as_str().unwrap_or_default(),
+                        value["block"].as_str().unwrap_or_default(),
+                    )
+                    .await
+            }
+            "rex-action" => client.manage(value).await,
+            _ => client.create(kind).await,
+        };
+        let (mut state, notice) = match result {
+            Ok(state) => (state, None),
+            Err(err) if err.is::<Rejected>() => (client.refresh().await?, Some(err.to_string())),
+            Err(err) => return Err(err),
+        };
+        monitor.catalog = state.clone();
+        if let Some(notice) = notice {
+            state["notice"] = json!(notice);
+        }
+        if !client.block.is_empty() && control.allows_input() {
+            client.resize(self.cols, self.rows).await?;
+        }
+        send(socket,json!({"type":"replay-start","pane_id":self.pane,"session_id":self.id,"replay_mode":"snapshot","replay_after":0})).await?;
+        send(socket, state).await?;
+        let last = if client.block.is_empty() {
+            None
+        } else {
+            let screen = client.screen().await?;
+            paint_screen(socket, &screen).await?;
+            Some(screen)
+        };
+        send(socket,json!({"type":"replay-complete","pane_id":self.pane,"session_id":self.id,"last_sequence":0})).await?;
+        monitor.status(socket, client, true).await?;
+        Ok(last)
+    }
+
     async fn serve(mut self, socket: &mut WebSocket, selector: &str, login: &str) -> Result<()> {
         let control = Control::new(&self.state, &self.id, self.single)?;
         let mut updates = self.state.terminal_control.subscribe(&self.id);
@@ -180,14 +288,28 @@ impl Viewer {
         control.report(socket).await?;
         let ready = json!({"type":"ready","session_id":self.id,"cols":self.cols,"rows":self.rows});
         send(socket, ready).await?;
+        let mut monitor = Monitor::default();
+        let mut tick = tokio::time::interval(Duration::from_secs(1));
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         let mut last = None;
         let mut paint = Instant::now();
         let mut fast_until = paint;
         loop {
             tokio::select! {
+                _ = tick.tick(), if !monitor.catalog.is_null() => monitor.refresh(socket, &mut client).await?,
                 () = control_changed(&mut updates) => control.report(socket).await?,
                 () = tokio::time::sleep_until(paint), if !client.block.is_empty() => {
-                    let screen = client.screen().await?;
+                    let screen = match client.screen().await {
+                        Ok(screen) => screen,
+                        Err(err) if err.is::<Rejected>() => {
+                            client.dirty = true;
+                            monitor.refresh(socket, &mut client).await?;
+                            if !client.block.is_empty() { return Err(err); }
+                            last = None;
+                            continue;
+                        }
+                        Err(err) => return Err(err),
+                    };
                     if last.as_ref() != Some(&screen) {
                         paint_screen(socket, &screen).await?;
                         last = Some(screen);
@@ -205,7 +327,10 @@ impl Viewer {
                     let kind = value["type"].as_str().unwrap_or_default();
                     let writable = control.allows_input();
                     match kind {
-                        "rex-select" | "rex-new-session" | "rex-new-window" | "rex-split-right" | "rex-split-down" => {
+                        "rex-details" | "rex-history" if !client.block.is_empty() && value["block"] == client.block && value["session"] == client.session => {
+                            monitor.inspect(socket, &mut client, kind == "rex-history").await?;
+                        }
+                        "rex-action" | "rex-select" | "rex-new-session" | "rex-new-window" | "rex-split-right" | "rex-split-down" => {
                             let stale_split = kind.starts_with("rex-split-") && (client.block.is_empty()
                                 || value["session"] != client.session || value["block"] != client.block);
                             if kind != "rex-select" && (!writable || stale_split) {
@@ -213,24 +338,7 @@ impl Viewer {
                                 send(socket, json!({"type":"rex-denied"})).await?;
                                 continue;
                             }
-                            let state = if kind == "rex-select" {
-                                let session = value["session"].as_str().unwrap_or_default();
-                                let block = value["block"].as_str().unwrap_or_default();
-                                client.select(session, block).await?
-                            } else {
-                                client.create(kind).await?
-                            };
-                            if !client.block.is_empty() && control.allows_input() {
-                                client.resize(self.cols, self.rows).await?;
-                            }
-                            send(socket,json!({"type":"replay-start","pane_id":self.pane,"session_id":self.id,"replay_mode":"snapshot","replay_after":0})).await?;
-                            send(socket,state).await?;
-                            last = if client.block.is_empty() { None } else {
-                                let screen = client.screen().await?;
-                                paint_screen(socket, &screen).await?;
-                                Some(screen)
-                            };
-                            send(socket,json!({"type":"replay-complete","pane_id":self.pane,"session_id":self.id,"last_sequence":0})).await?;
+                            last = self.perform(socket, &mut client, &mut monitor, &control, &value).await?;
                             paint = Instant::now() + Duration::from_millis(65);
                         }
                         "rex-input" if writable && !client.block.is_empty() && value["block"] == client.block => {

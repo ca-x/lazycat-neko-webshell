@@ -23,9 +23,10 @@
   rexMount(pane, key => key);
   attachRex(pane);
   const state = { type: "rex-state", session: "s1", sessions: [{ id: "s1", label: "<test>".repeat(30) }], block: "b1",
-    panes: [{ id: "b1", label: "shell", window: "work" }, { id: "b2", label: "shell", window: "logs" }] };
+    panes: [{ id: "b1", label: "shell", window: "work", windowId: "w1", rect: [0,0,0.5,1] }, { id: "b2", label: "shell", window: "work", windowId: "w1", rect: [0.5,0,0.5,1] }] };
   updateRex(pane, state);
-  window.qa = { sent, write: () => sendRex(pane, "hello"), switch: () => updateRex(pane, { ...state, block: "b2" }),
+  window.qa = { sent, passive: extra => updateRex(pane, { ...state, block: "b2", passive: true, ...extra }),
+    action: key => [...document.querySelectorAll("dialog footer button")].find(button => button.textContent === key)?.click(), write: () => sendRex(pane, "hello"), switch: () => updateRex(pane, { ...state, block: "b2" }),
     missing: () => updateRex(pane, { ...state, block: "", panes: state.panes.slice(0, 1) }),
     observe: () => rexControl(pane, false), reconnect: () => attachRex(pane) };
 </script>

@@ -1,0 +1,61 @@
+.rex-workspace {
+  box-sizing: border-box;
+  width: min(540px, 94vw);
+  max-height: min(90dvh, 760px);
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid var(--menu-border);
+  border-radius: 14px;
+  background: var(--menu-bg);
+  color: var(--menu-text);
+  font: 14px/1.45 system-ui, sans-serif;
+  box-shadow: 0 18px 60px #0005;
+  overflow-wrap: anywhere;
+}
+.rex-workspace::backdrop { background: #0006; }
+.rex-workspace :is(header, footer, section button) { display: flex; align-items: center; gap: 6px; }
+.rex-workspace :is(header, section button) { justify-content: space-between; }
+.rex-workspace :is(button, input) {
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--menu-border);
+  border-radius: 7px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+}
+.rex-workspace button { cursor: pointer; min-height: 36px; }
+.rex-workspace header button { border: 0; display: grid; place-items: center; }
+.rex-workspace header svg { width: 18px; height: 18px; }
+.rex-workspace input { display: block; width: 100%; margin: 10px 0; }
+.rex-workspace section { max-height: 34dvh; overflow: auto; }
+.rex-workspace section button { width: 100%; text-align: start; border-color: transparent; }
+.rex-workspace button[aria-current] { background: color-mix(in srgb, var(--accent) 14%, transparent); border-color: var(--accent); }
+.rex-workspace button:hover { background-color: var(--menu-hover-bg); }
+.rex-workspace :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rex-workspace h3 { font-size: 12px; color: var(--menu-muted); margin: 10px; }
+.rex-workspace small { color: var(--menu-muted); white-space: nowrap; }
+.rex-workspace aside:not(:empty) { margin-top: 12px; padding: 10px; border-radius: 6px; background: var(--menu-hover-bg); font: 12px/1.6 monospace; user-select: text; }
+.rex-workspace footer { margin-top: 12px; flex-wrap: wrap; }
+.rex-workspace .danger { color: var(--danger); }
+.rex-workspace form button + button { margin-inline-start: 8px; }
+.rex-map:not(:empty) { position: relative; height: 116px; margin-bottom: 10px; }
+.rex-map button {
+  position: absolute;
+  min-height: 0;
+  padding: 0 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 4px;
+}
+.rex-workspace pre {
+  user-select: text;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 56dvh;
+  overflow: auto;
+  padding: 10px;
+  font: 13px/1.5 monospace;
+  background: var(--menu-hover-bg);
+}

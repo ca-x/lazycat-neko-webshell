@@ -147,7 +147,9 @@ Start Rex (control API 31–37) as the login user in the LightOS instance and in
 
 Use the toolbar to select a session and a terminal pane by window, or create a session or window. Split right and Split down split the selected pane in Rex. WebShell displays the new pane and lets you switch using the dropdown. Closing a tab only detaches. Reconnecting restores the selected pane; if it no longer exists, choose another explicitly. Read-only viewers cannot send input, resize the remote terminal or create sessions, windows or splits.
 
-The control interface refreshes the visible VT screen. Full scrollback and native Kitty graphics transport are not supported.
+Open **Rex workspace** to search sessions and panes in the current session or jump via the layout map. Inspect the process, directory, terminal size and client count. Controllers can rename, swap, focus and zoom panes. Clearing history or closing a pane, window or session requires confirmation. Closing ends the corresponding programs. Layout changes from other clients refresh the list automatically. Tabs show Agent activity reported by Rex.
+
+WebShell displays one VT pane at a time. **Terminal history** filters a plain-text snapshot by line (up to 4 MiB). Native Kitty graphics transport is unavailable.
 
 ## Herdr Support
 

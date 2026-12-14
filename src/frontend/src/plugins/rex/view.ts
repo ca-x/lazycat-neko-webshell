@@ -1,7 +1,8 @@
-import { createElement, Plus, Columns2, Rows2, RefreshCw, SquarePlus } from "lucide";
+import { createElement, Plus, PanelsTopLeft, Columns2, Rows2, RefreshCw, SquarePlus } from "lucide";
 import type { TerminalPane } from "../../types";
 import type { Translate } from "../host";
 import { choiceLabel, rexInput, selectionKey, type RexState } from "./model";
+import { createWorkspace } from "./workspace";
 import "./view.css";
 
 const views = new WeakMap<TerminalPane, ReturnType<typeof createView>>();
@@ -49,7 +50,24 @@ function createView(pane: TerminalPane, tr: Translate) {
   const splitRight = button(Columns2, tr("rex.splitRight"), () => request("rex-split-right", session.value, selected));
   const splitDown = button(Rows2, tr("rex.splitDown"), () => request("rex-split-down", session.value, selected));
   const refresh = button(RefreshCw, tr("rex.refresh"), restore);
-  const controls = [session, addSession, block, addWindow, splitRight, splitDown, refresh];
+  let catalog: RexState | undefined;
+  const workspace = createWorkspace(pane.mount, tr,
+    (id, next) => request("rex-select", id, next),
+    (action, label, confirmed, other) => {
+      const window = catalog?.panes.find(item => item.id === selected)?.windowId;
+      request("rex-action", session.value, selected, { action, label, confirmed, window, other });
+    }, () => inspect("rex-history"));
+  function inspect(type: "rex-details" | "rex-history") {
+    if (selected && connection === pane.socket && connection?.readyState === WebSocket.OPEN) {
+      connection.send(JSON.stringify({ type, session: session.value, block: selected }));
+    }
+  }
+  const browse = button(PanelsTopLeft, tr("rex.workspace"), () => {
+    if (!catalog) return;
+    workspace.open(catalog, writable);
+    inspect("rex-details");
+  });
+  const controls = [session, addSession, block, addWindow, splitRight, splitDown, refresh, browse];
   bar.append(...controls);
   let selected = "";
   let writable = true;
@@ -63,16 +81,18 @@ function createView(pane: TerminalPane, tr: Translate) {
   session.onchange = () => request("rex-select", session.value);
   block.onchange = () => request("rex-select", session.value, block.value);
   function lock() {
+    workspace.close();
     selected = "";
     bar.setAttribute("aria-busy", "true");
     controls.forEach(control => { control.disabled = true; });
   }
   lock();
-  function request(type: string, sessionId = "", blockId = "") {
+  function request(type: string, sessionId = "", blockId = "", args: Record<string, unknown> = {}) {
     if (!connection || connection !== pane.socket || connection.readyState !== WebSocket.OPEN) return;
     if (!writable && type !== "rex-select") return;
+    if (bar.contains(document.activeElement)) pane.term?.focus();
     lock();
-    connection.send(JSON.stringify({ type, session: sessionId, block: blockId }));
+    connection.send(JSON.stringify({ ...args, type, session: sessionId, block: blockId }));
   }
   function fill(select: HTMLSelectElement, items: RexState["panes"], current: string) {
     select.replaceChildren(...items.map((item, index) => new Option(choiceLabel(item, index), item.id)));
@@ -84,6 +104,7 @@ function createView(pane: TerminalPane, tr: Translate) {
   return {
     surface,
     control(allowed: boolean) {
+      if (writable !== allowed) workspace.close();
       writable = allowed;
       addSession.disabled = !allowed || bar.hasAttribute("aria-busy");
       addWindow.disabled = addSession.disabled || !session.value;
@@ -99,7 +120,19 @@ function createView(pane: TerminalPane, tr: Translate) {
     },
     update(state: RexState) {
       if (connection !== pane.socket) return;
-      pane.term?.reset();
+      if (state.passive && bar.hasAttribute("aria-busy")) return;
+      if (state.history !== undefined) {
+        if (state.session === catalog?.session && state.block === selected) workspace.history(state.history);
+        return;
+      }
+      if (state.details) {
+        if (state.session === catalog?.session && state.block === selected) workspace.details(state.details);
+        return;
+      }
+      if (state.passive) workspace.close();
+      if (!state.passive || selected !== state.block) pane.term?.reset();
+      catalog = state;
+      browse.disabled = false;
       selected = state.block;
       bar.removeAttribute("aria-busy");
       fill(session, state.sessions, state.session);
@@ -108,8 +141,12 @@ function createView(pane: TerminalPane, tr: Translate) {
       addSession.disabled = !writable;
       addWindow.disabled = !writable || !state.session;
       splitRight.disabled = splitDown.disabled = !writable || !selected;
-      hint.hidden = Boolean(selected);
-      hint.textContent = selected ? "" : tr(state.sessions.length ? "rex.select" : "rex.empty");
+      hint.hidden = Boolean(selected) && !state.notice;
+      hint.textContent = state.notice ? tr("rex.failed") + " · " + state.notice : selected ? "" : tr(state.sessions.length ? "rex.select" : "rex.empty");
+      if (state.notice) {
+        workspace.close();
+        setTimeout(() => { if (catalog === state && selected) hint.hidden = true; }, 4000);
+      }
       if (!selected) return;
       target = { session: state.session, block: selected };
       try {
