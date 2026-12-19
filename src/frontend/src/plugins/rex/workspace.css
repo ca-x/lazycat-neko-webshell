@@ -37,6 +37,15 @@
 .rex-workspace small { color: var(--menu-muted); white-space: nowrap; }
 .rex-workspace aside:not(:empty) { margin-top: 12px; padding: 10px; border-radius: 6px; background: var(--menu-hover-bg); font: 12px/1.6 monospace; user-select: text; }
 .rex-workspace footer { margin-top: 12px; flex-wrap: wrap; }
+.rex-history-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rex-history-tools [role=status] { margin-inline-start: auto; white-space: normal; }
+.rex-workspace button:disabled { opacity: .5; cursor: default; }
+.rex-workspace aside button { margin-top: 6px; }
+.rex-workspace mark { color: var(--menu-bg); background: var(--menu-text); }
+@media (pointer: coarse) {
+  .rex-workspace :is(button:not(.rex-map button), input) { min-height: 44px; min-width: 44px; }
+  .rex-workspace input { font-size: 16px; }
+}
 .rex-workspace .danger { color: var(--danger); }
 .rex-workspace form button + button { margin-inline-start: 8px; }
 .rex-map:not(:empty) { position: relative; height: 116px; margin-bottom: 10px; }

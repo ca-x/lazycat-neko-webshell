@@ -1,4 +1,4 @@
-import { createElement, X } from "lucide";
+import { ChevronDown, ChevronUp, createElement, X } from "lucide";
 import type { Translate } from "../host";
 import { choiceLabel, type RexDetails, type RexState } from "./model";
 import "./workspace.css";
@@ -53,20 +53,67 @@ export function createWorkspace(mount: HTMLElement, tr: Translate, select: (sess
     body.hidden = false;
     search.focus();
   });
-  historyView.append(back, filter, output);
-  function history(text: string) {
-    if (!dialog.open || historyView.hidden) return;
-    const lines = text.split("\n");
-    filter.oninput = () => {
-      const query = filter.value.toLocaleLowerCase();
-      output.textContent = query ? lines.filter(line => line.toLocaleLowerCase().includes(query)).join("\n") || tr("rex.noMatch") : text;
-    };
-    output.textContent = text;
-    output.scrollTop = output.scrollHeight;
-  }
-  dialog.addEventListener("close", () => {
+  const tools = element("div");
+  tools.className = "rex-history-tools";
+  const position = element("small");
+  position.setAttribute("role", "status");
+  const previous = button("", () => move(-1));
+  const next = button("", () => move(1));
+  previous.append(createElement(ChevronUp, { width: 16, height: 16 }));
+  next.append(createElement(ChevronDown, { width: 16, height: 16 }));
+  previous.title = tr("history.previous");
+  next.title = tr("history.next");
+  previous.setAttribute("aria-label", previous.title);
+  next.setAttribute("aria-label", next.title);
+  tools.append(back, position, previous, next);
+  historyView.append(tools, filter, output);
+  let move = (_step: number) => {};
+  filter.onkeydown = event => {
+    if (event.key !== "Enter" || event.isComposing) return;
+    event.preventDefault();
+    move(event.shiftKey ? -1 : 1);
+  };
+  function resetHistory() {
+    move = () => {};
+    previous.disabled = next.disabled = true;
+    position.textContent = "";
+    position.removeAttribute("aria-label");
     output.textContent = "";
     filter.oninput = null;
+  }
+  function history(text: string) {
+    if (!dialog.open || historyView.hidden) return;
+    const find = () => {
+      const query = filter.value;
+      const offsets: number[] = [];
+      if (query) {
+        const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+        while (pattern.test(text)) offsets.push(pattern.lastIndex - query.length);
+      }
+      const total = offsets.length;
+      previous.disabled = next.disabled = total < 2;
+      let index = total - 1;
+      move = step => {
+        if (!total) return;
+        index = (index + step + total) % total;
+        const start = offsets[index];
+        const mark = element("mark", text.slice(start, start + query.length));
+        output.replaceChildren(text.slice(0, start), mark, text.slice(start + query.length));
+        position.textContent = `${index + 1} / ${total}`;
+        position.setAttribute("aria-label", tr("history.position", { current: index + 1, total }));
+        mark.scrollIntoView({ block: "nearest" });
+      };
+      if (total) return move(0);
+      position.removeAttribute("aria-label");
+      position.textContent = query ? tr("rex.noMatch") : "";
+      output.textContent = text;
+      output.scrollTop = output.scrollHeight;
+    };
+    filter.oninput = find;
+    find();
+  }
+  dialog.addEventListener("close", () => {
+    resetHistory();
     info.replaceChildren();
   });
   body.append(search, map, results, info, actions);
@@ -79,6 +126,18 @@ export function createWorkspace(mount: HTMLElement, tr: Translate, select: (sess
     const exit = value.exit == null ? "" : `${tr("rex.exit")} ${value.exit}`;
     info.replaceChildren(...[value.title, value.cwd, [process, exit, `${value.columns} × ${value.rows}`, `${value.clients} ${tr("rex.clients")}`].filter(Boolean).join(" · ")]
       .filter(Boolean).map(line => element("div", line)));
+    const cwd = value.cwd;
+    if (cwd) {
+      const copy = button(tr("secret.copy"), async () => {
+        try {
+          await navigator.clipboard.writeText(cwd);
+          copy.textContent = tr("secret.copied");
+        } catch {
+          copy.textContent = tr("secret.copyFailed");
+        }
+      });
+      info.append(copy);
+    }
   }
 
   function edit(action: Action, current: string) {
@@ -152,7 +211,20 @@ export function createWorkspace(mount: HTMLElement, tr: Translate, select: (sess
     };
     search.oninput = render;
     search.onkeydown = event => {
-      if (event.key === "Enter" && !event.isComposing) results.querySelector("button")?.click();
+      if (event.isComposing) return;
+      if (event.key === "Enter") results.querySelector("button")?.click();
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const rows = results.querySelectorAll("button");
+        rows[event.key === "ArrowDown" ? 0 : rows.length - 1]?.focus();
+      }
+    };
+    results.onkeydown = event => {
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+      event.preventDefault();
+      const rows = Array.from(results.querySelectorAll("button"));
+      const current = rows.findIndex(row => row === event.target);
+      (rows[current + (event.key === "ArrowDown" ? 1 : -1)] ?? search).focus();
     };
     render();
     const add = (action: Action, value = "") => {
@@ -168,7 +240,7 @@ export function createWorkspace(mount: HTMLElement, tr: Translate, select: (sess
       body.hidden = true;
       historyView.hidden = false;
       filter.value = "";
-      filter.oninput = null;
+      resetHistory();
       output.textContent = tr("rex.loading");
       filter.focus();
       readHistory();
