@@ -9,6 +9,7 @@ npm run test:browser
 Pass a scenario name after `--` to run it alone:
 
 ```bash
+npm run test:browser -- terminal-image
 npm run test:browser -- herdr-history
 npm run test:browser -- mobile-layout
 npm run test:browser -- mobile-keyboard

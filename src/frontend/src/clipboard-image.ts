@@ -190,6 +190,9 @@ export async function stageClipboardImage(
     const request = new XMLHttpRequest();
     request.open("POST", url.toString(), true);
     request.withCredentials = true;
+    request.timeout = 60_000;
+    request.ontimeout = () => reject(new Error("clipboard image upload timed out"));
+    request.onabort = () => reject(new Error("clipboard image upload cancelled"));
     request.setRequestHeader("content-type", "application/octet-stream");
     request.upload.onprogress = (event) => {
       if (event.lengthComputable) {

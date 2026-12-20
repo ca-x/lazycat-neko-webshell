@@ -1,6 +1,6 @@
 import "./terminal-input-actions.css";
 import { bindBackendMenuKeyboard } from "./backend-menu-keyboard";
-import { rexMount, attachRex, updateRex, sendRex, rexControl } from "./plugins/rex/view";
+import { rexMount, attachRex, updateRex, sendRex, rexControl, rexImageTarget } from "./plugins/rex/view";
 import { createRemoteControlSettings } from "./remote-control/settings-controller";
 import { remoteSessionChoices } from "./remote-control/model";
 import { createMicroVmTerminals } from "./microvm/view";
@@ -1442,6 +1442,10 @@ const {
   errorMessage,
   fallbackCopyText: legacyCopyText,
   imageUploadProgress,
+  stageClipboardImage,
+  useImageStaging: pane => runtimeInfo.lightosFeaturesEnabled && !isRemoteClientSelector(pane.selector) && !isSshSelector(pane.selector),
+  imageTarget: rexImageTarget,
+  sendImagePath: sendPaneInput,
   clipboardImageFile,
   readClipboardImagePayload,
   readClipboardText: async () => await navigator.clipboard?.readText?.() ?? "",

@@ -4,6 +4,7 @@ import { Terminal } from "restty/xterm";
 import type { NativePaneContextMenuItem } from "./pane-menu-actions";
 import type { PaneTerminalDom } from "./terminal-dom";
 import type { TouchSelectionMode } from "./types";
+import { bindTerminalImagePreview } from "./terminal-image-preview";
 import { createTerminalFocusBoundary } from "./terminal-focus-boundary";
 
 type BeforeInputPayload = {
@@ -33,6 +34,7 @@ export type PaneTerminalOptions = {
 };
 
 export function createPaneTerminal(options: PaneTerminalOptions): Terminal {
+  let disposePreview: (() => void) | undefined;
   let focusBoundary: ReturnType<typeof createTerminalFocusBoundary> | undefined;
   const term = new Terminal({
     cols: options.cols,
@@ -75,8 +77,10 @@ export function createPaneTerminal(options: PaneTerminalOptions): Terminal {
     },
     terminal: (context) => {
       focusBoundary?.dispose();
+      disposePreview?.();
       const root = context.imeInput.parentElement;
       if (root) {
+        disposePreview = bindTerminalImagePreview(root);
         focusBoundary = createTerminalFocusBoundary({
           root,
           canvas: () => root.querySelector<HTMLCanvasElement>(".pane-canvas"),
@@ -114,6 +118,7 @@ export function createPaneTerminal(options: PaneTerminalOptions): Terminal {
   const disposeTerminal = term.dispose.bind(term);
   term.dispose = () => {
     focusBoundary?.dispose();
+    disposePreview?.();
     focusBoundary = undefined;
     disposeTerminal();
   };

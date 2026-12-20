@@ -16,6 +16,7 @@ export function rexMount(pane: TerminalPane, tr: Translate): HTMLElement {
 export function attachRex(pane: TerminalPane) { views.get(pane)?.attach(); }
 export function updateRex(pane: TerminalPane, state: RexState) { views.get(pane)?.update(state); }
 export function rexControl(pane: TerminalPane, writable: boolean) { views.get(pane)?.control(writable); }
+export function rexImageTarget(pane: TerminalPane) { return views.get(pane)?.imageTarget(); }
 export function sendRex(pane: TerminalPane, data: string) { return views.get(pane)?.send(data) ?? false; }
 
 function createView(pane: TerminalPane, tr: Translate) {
@@ -153,6 +154,7 @@ function createView(pane: TerminalPane, tr: Translate) {
         localStorage.setItem(selectionKey(pane), JSON.stringify(target));
       } catch { return; }
     },
+    imageTarget: () => writable && connection === pane.socket ? selected : undefined,
     send: (data: string) => writable && connection === pane.socket && rexInput(pane, selected, data),
   };
 }

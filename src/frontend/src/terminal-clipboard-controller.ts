@@ -73,6 +73,12 @@ export function createTerminalClipboardController(options: {
   errorMessage: (error: unknown) => string;
   fallbackCopyText: (text: string) => void;
   imageUploadProgress: UploadProgressController;
+  stageClipboardImage: (selector: string, payload: ClipboardImagePayload, options: {
+    onProgress: (loaded: number, total: number) => void;
+  }) => Promise<string>;
+  useImageStaging: (pane: TerminalPane) => boolean;
+  imageTarget: (pane: TerminalPane) => string | undefined;
+  sendImagePath: (pane: TerminalPane, path: string) => boolean;
   clipboardImageFile: (data: DataTransfer | null | undefined) => File | undefined;
   readClipboardImagePayload: () => Promise<ClipboardImagePayload | undefined>;
   readClipboardText: () => Promise<string>;
@@ -192,9 +198,10 @@ export function createTerminalClipboardController(options: {
     if (pane.sessionBackend === "herdr") {
       return options.pasteIntoHerdrPane(pane, report);
     }
+    const current = captureImageTarget(pane);
     const imagePayload = await options.readClipboardImagePayload();
     if (imagePayload) {
-      return sendClipboardImageIntoPane(pane, imagePayload, report);
+      return sendClipboardImageIntoPane(pane, imagePayload, report, current);
     }
 
     if (options.settings().useResttyClipboard) {
@@ -232,11 +239,12 @@ export function createTerminalClipboardController(options: {
     report: boolean,
   ): Promise<boolean> {
     try {
+      const current = captureImageTarget(pane);
       const payload = await options.imageFilePayload(file);
       if (pane.sessionBackend === "herdr") {
         return options.pasteClipboardImageIntoHerdrPane(pane, payload, report);
       }
-      return sendClipboardImageIntoPane(pane, payload, report);
+      return sendClipboardImageIntoPane(pane, payload, report, current);
     } catch (error) {
       if (report) {
         options.setGlobalStatus(
@@ -260,12 +268,20 @@ export function createTerminalClipboardController(options: {
     return options.errorMessage(error);
   }
 
-  function sendClipboardImageIntoPane(
-    pane: TerminalPane | undefined,
+  function captureImageTarget(pane: TerminalPane) {
+    const { socket, sessionId, selector, sessionBackend } = pane;
+    const target = options.imageTarget?.(pane);
+    return () => pane.socket === socket && pane.sessionId === sessionId && pane.selector === selector
+      && pane.sessionBackend === sessionBackend && (sessionBackend !== "rex" || Boolean(target && options.imageTarget(pane) === target));
+  }
+
+  async function sendClipboardImageIntoPane(
+    pane: TerminalPane,
     payload: ClipboardImagePayload,
     report: boolean,
-  ): boolean {
-    if (!pane || pane.closing || pane.exited || !pane.sessionId) return false;
+    current: () => boolean,
+  ): Promise<boolean> {
+    if (!current() || pane.closing || pane.exited || !pane.sessionId) return false;
     if (!options.canWrite(pane, { report })) return false;
     if (!options.clipboardImagePayloadIsValid(payload)) return false;
     if (pane.socket?.readyState !== WebSocket.OPEN || pane.replaying) {
@@ -280,6 +296,33 @@ export function createTerminalClipboardController(options: {
     }
     options.imageUploadProgress.start();
     if (report) options.setGlobalStatus(options.tr("status.imageUploadStarted"));
+    // HC treats binary frames as keystrokes. Rex accepts only block-scoped input.
+    // Keep the terminal stream available while LightOS writes the image.
+    if (options.useImageStaging(pane) || pane.sessionBackend === "hc" || pane.sessionBackend === "rex") {
+      try {
+        const path = await options.stageClipboardImage(pane.selector, payload, {
+          onProgress: (loaded, total) => {
+            if (total > 0) options.imageUploadProgress.set(0.9 * Math.min(1, loaded / total));
+          },
+        });
+        if (!/^\/tmp\/lazycat-webshell-clipboard-images\/paste-[a-f0-9]{32}\.(png|jpg|gif|webp|bmp)$/.test(path)) {
+          throw new Error("invalid clipboard image path");
+        }
+        if (!current() || pane.closing || pane.exited || pane.replaying || pane.socket?.readyState !== WebSocket.OPEN
+          || !options.canWrite(pane, { report }) || !options.sendImagePath(pane, path)) {
+          options.imageUploadProgress.fail();
+          return false;
+        }
+        options.imageUploadProgress.finish();
+        if (report) options.setGlobalStatus(options.tr("status.imageUploadDone"), "ok");
+        if (options.activePane() === pane) options.focusPaneCanvas(pane);
+        return true;
+      } catch (error) {
+        options.imageUploadProgress.fail();
+        options.setGlobalStatus(options.tr("status.imageUploadFailed", { message: options.errorMessage(error) }), "error");
+        return false;
+      }
+    }
     try {
       pane.socket.send(JSON.stringify({
         type: "clipboard-image",

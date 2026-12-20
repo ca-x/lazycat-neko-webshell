@@ -1,0 +1,25 @@
+.terminal-image-preview {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: #101114;
+  color: #f5f6fa;
+  font: 14px system-ui, sans-serif;
+}
+.terminal-image-preview[open] { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+.terminal-image-preview header { display: flex; align-items: center; gap: 4px; padding: 6px 10px; background: #202126; }
+.terminal-image-preview span { margin-right: auto; overflow: hidden; white-space: nowrap; color: #c7c9d0; }
+.terminal-image-preview button { display: grid; place-items: center; min-width: 38px; height: 38px; background: transparent; color: inherit; border: none; border-radius: 6px; }
+.terminal-image-preview button:hover { background: #ffffff1c; }
+.terminal-image-preview button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.terminal-image-preview svg { width: 18px; height: 18px; }
+.terminal-image-preview output { color: inherit; width: 56px; text-align: center; font-variant-numeric: tabular-nums; }
+.terminal-image-preview > div { display: flex; overflow: auto; overscroll-behavior: contain; }
+.terminal-image-preview canvas { margin: auto; flex: none; cursor: grab; }
+.terminal-image-preview canvas:active { cursor: grabbing; }

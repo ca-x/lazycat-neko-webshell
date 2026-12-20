@@ -144,3 +144,58 @@ test("reports a keyboard recovery path when menu paste cannot read the clipboard
   assert.equal(await controller.pasteIntoPane(pane, true), false);
   assert.deepEqual(statuses, [{ message: "status.pastePermissionHint", tone: "error" }]);
 });
+
+function imageFixture(backend) {
+  const sent = [];
+  const payload = { extension: "png", data: new ArrayBuffer(128 * 1024) };
+  const socket = { readyState: WebSocket.OPEN, send: data => sent.push(data) };
+  const pane = { sessionBackend: backend, selector: "box@owner", sessionId: "s", socket, term: { restty: {} } };
+  const upload = Promise.withResolvers();
+  const path = "/tmp/lazycat-webshell-clipboard-images/paste-0123456789abcdef0123456789abcdef.png";
+  let writable = true;
+  const controller = createTerminalClipboardController({
+    canWrite: () => writable,
+    activePane: () => pane,
+    imageFilePayload: async () => payload,
+    readClipboardImagePayload: async () => payload,
+    clipboardImagePayloadIsValid: () => true,
+    stageClipboardImage: (selector, image) => {
+      assert.equal(selector, pane.selector);
+      assert.equal(image, payload);
+      return upload.promise;
+    },
+    useImageStaging: () => true,
+    imageTarget: () => pane.block,
+    sendImagePath: (_, text) => { sent.push(text); return true; },
+    imageUploadProgress: { start() {}, set() {}, finish() {}, fail() {} },
+    setGlobalStatus() {}, tr: key => key, errorMessage: String, focusPaneCanvas() {},
+  });
+  return { pane, sent, upload, path, controller, revoke: () => { writable = false; } };
+}
+
+for (const backend of ["hc", "rex", "webshell", "zellij"]) {
+  test(backend + " stages clipboard bytes outside terminal input and sends only the path", async () => {
+    const { pane, sent, upload, path, controller } = imageFixture(backend);
+    pane.block = "b1";
+    const paste = controller.pasteImageFileIntoPane(pane, {}, false);
+    await Promise.resolve();
+    assert.deepEqual(sent, []);
+    upload.resolve(path);
+    assert.equal(await paste, true);
+    assert.deepEqual(sent, [path]);
+  });
+}
+
+test("image paste discards stale or unauthorized completions", async () => {
+  for (const change of [f => f.revoke(), f => { f.pane.socket = {...f.pane.socket}; },
+    f => { f.pane.block = "b2"; }, f => { f.pane.replaying = true; }, f => { f.pane.closing = true; }]) {
+    const f = imageFixture("rex");
+    f.pane.block = "b1";
+    const paste = f.controller.pasteIntoPane(f.pane, false);
+    await Promise.resolve();
+    change(f);
+    f.upload.resolve(f.path);
+    assert.equal(await paste, false);
+    assert.deepEqual(f.sent, []);
+  }
+});

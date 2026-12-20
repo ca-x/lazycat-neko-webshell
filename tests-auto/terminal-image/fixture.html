@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+  <body>
+    <div id="mount" style="height: 400px"></div>
+    <script type="module">
+      import "/src/styles.css";
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText: async (text) => (window.copied = text) },
+      });
+      import { createPaneTerminal } from "/src/terminal-options.ts";
+      const term = (window.term = createPaneTerminal({
+        cols: 80,
+        rows: 15,
+        fontSize: 14,
+        fontLigatures: false,
+        fontHinting: true,
+        fontHintTarget: "normal",
+        fonts: [{ url: "/fonts/preinstalled/FiraCode-Regular.ttf", name: "Fira Code" }],
+        scrollbackLimit: 1000,
+        touchSelectionMode: "long-press",
+        beforeInput: ({ text }) => text,
+        contextMenuItems: () => [],
+        searchClearButtonText: "Clear",
+        searchPlaceholder: "Search",
+        onDomReady: () => {},
+        onGridSize: () => {},
+      }));
+      window.input = "";
+      term.onData((data) => (window.input += data));
+      term.open(document.querySelector("#mount"));
+      term.focus();
+      window.draw = () => {
+        const image = document.createElement("canvas");
+        image.width = 320;
+        image.height = 160;
+        const ctx = image.getContext("2d");
+        ctx.fillStyle = "#123456";
+        ctx.fillRect(0, 0, 320, 160);
+        term.write(
+          "hello world\r\n\x1b_Ga=T,f=100,t=d,i=42,c=10,r=5,q=2;" +
+            image.toDataURL().split(",")[1] +
+            "\x1b\\",
+        );
+      };
+      window.point = () => {
+        const canvas = document.querySelector(".pane-canvas");
+        const plan = canvas?.[Symbol.for("neko.kitty.drawPlan")];
+        const slice = plan?.overlay[0] ?? plan?.underlay[0];
+        if (!slice) return;
+        const box = canvas.getBoundingClientRect();
+        return {
+          x: box.x + ((slice.dx + slice.dw / 2) * box.width) / canvas.width,
+          y: box.y + ((slice.dy + slice.dh / 2) * box.height) / canvas.height,
+        };
+      };
+    </script>
+  </body>
+</html>
