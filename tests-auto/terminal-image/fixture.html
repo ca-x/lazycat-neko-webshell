@@ -8,7 +8,26 @@
         value: { writeText: async (text) => (window.copied = text) },
       });
       import { createPaneTerminal } from "/src/terminal-options.ts";
+      import { createPaneTransport } from "/src/pane-transport.ts";
+      const transport = createPaneTransport(
+        { socket: { readyState: WebSocket.OPEN, close() {} } },
+        {
+          updateSize: () => true,
+          resize: () => true,
+          sendInput: (_, text) => {
+            window.input += text;
+            return true;
+          },
+        },
+      );
+      window.rendered = [];
       const term = (window.term = createPaneTerminal({
+        transport,
+        forwardTerminalReplies: false,
+        beforeRenderOutput: ({ text }) => {
+          window.rendered.push(text);
+          return text;
+        },
         cols: 80,
         rows: 15,
         fontSize: 14,
@@ -29,18 +48,20 @@
       term.onData((data) => (window.input += data));
       term.open(document.querySelector("#mount"));
       term.focus();
-      window.draw = () => {
+      window.draw = async () => {
+        term.restty.connectPty("");
         const image = document.createElement("canvas");
         image.width = 320;
         image.height = 160;
         const ctx = image.getContext("2d");
         ctx.fillStyle = "#123456";
         ctx.fillRect(0, 0, 320, 160);
-        term.write(
-          "hello world\r\n\x1b_Ga=T,f=100,t=d,i=42,c=10,r=5,q=2;" +
-            image.toDataURL().split(",")[1] +
-            "\x1b\\",
-        );
+        const png = image.toDataURL().split(",")[1];
+        window.imageCommand = "\x1b_Ga=T,f=100,t=d,i=42,c=10,r=5,q=2;" + png + "\x1b\\";
+        transport.notifyData("hello world\r\n\x1b[?2026h" + window.imageCommand.slice(0, 128));
+        // Cross Restty's synchronized output timeout in the middle of the payload.
+        await new Promise((resolve) => setTimeout(resolve, 1300));
+        transport.notifyData(window.imageCommand.slice(128) + "\x1b[?2026l\r\nPrompt");
       };
       window.point = () => {
         const canvas = document.querySelector(".pane-canvas");

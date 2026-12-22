@@ -55,7 +55,9 @@ export async function runTerminalImageScenario() {
     );
     await browser.waitFor('window.term?.restty.getActivePane().runtime.lifecycle.state()==="ready"');
     await evaluate("draw()");
-    await browser.waitFor("Boolean(point())");
+    assert.equal(await evaluate('window.rendered.join("").includes(window.imageCommand)'), true);
+    assert.equal(await evaluate("window.input"), "");
+    await browser.waitFor("Boolean(point())", { timeoutMs: 3000 });
     await doubleClick(await evaluate("point()"));
     await browser.waitFor('Boolean(document.querySelector("dialog[open]"))');
     assert.deepEqual(

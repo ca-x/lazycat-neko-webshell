@@ -1,3 +1,4 @@
+import { createTerminalImageStream } from "./terminal-image-stream.ts";
 import type { PaneTerminalTransport, TerminalPane } from "./types";
 
 export type PaneTransportHandlers = {
@@ -18,6 +19,7 @@ export function createPaneTransport(
 ): PaneTerminalTransport {
   let callbacks: Parameters<PaneTerminalTransport["connect"]>[0]["callbacks"] | undefined;
   let connected = false;
+  const frameImages = createTerminalImageStream();
 
   return {
     connect: (options) => {
@@ -60,7 +62,8 @@ export function createPaneTransport(
     notifyData: (data) => {
       if (!data) return false;
       if (!callbacks?.onData) return false;
-      callbacks.onData(data);
+      const ready = frameImages(data);
+      if (ready) callbacks.onData(ready);
       return true;
     },
     notifyError: (message, errors) => {
