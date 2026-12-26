@@ -24,7 +24,7 @@ type HerdrJumpControllerDeps = {
   tr: (key: MessageKey, values?: Record<string, string | number>) => string;
   createPlatform: HerdrJumpPlatformFactory;
   prepareMobileOverlay: () => void;
-  updateIcons: () => void;
+  updateIcons: (root: HTMLElement) => void;
   refresh: () => Promise<void> | void;
   focusWorkspace: (workspaceId: string) => Promise<void> | void;
   focusTab: (tabId: string) => Promise<void> | void;
@@ -106,7 +106,8 @@ export function createHerdrJumpController(deps: HerdrJumpControllerDeps) {
     elements.trigger.setAttribute("aria-label", viewLabels.jumpTo);
     elements.trigger.title = viewLabels.jumpTo;
     syncMoreActions();
-    deps.updateIcons();
+    deps.updateIcons(elements.list);
+    deps.updateIcons(elements.currentTargets);
     restoreJumpControlFocus(focusedControl);
     attention.sync(model, state?.selector);
     if (!elements.menu.hidden) requestAnimationFrame(positionPopover);

@@ -1,4 +1,3 @@
-import "./terminal-input-actions.css";
 import { bindBackendMenuKeyboard } from "./backend-menu-keyboard";
 import { rexMount, attachRex, updateRex, sendRex, rexControl, rexImageTarget } from "./plugins/rex/view";
 import { createRemoteControlSettings } from "./remote-control/settings-controller";
@@ -8,6 +7,7 @@ import { createPluginStreamBroker, type TerminalStreamHook } from "./plugins/ter
 import { createBuiltinPluginEntries } from "./plugins/entries.generated";
 import type { PluginEntry } from "./plugins/host";
 import { createAgentUpdateController, bindAgentUpdateView, syncAgentUpdateView, agentUpdateDeferral } from "./agent-updates/controller";
+import { syncInputActionDock } from "./mobile/input-action-dock";
 import { createMobileExperience } from "./mobile/experience";
 import { createMobileRemoteDesktopSettings } from "./mobile/settings/remote-desktop-controller";
 import { captureMobileInputTarget, mobileInputTargetRetired } from "./mobile/input-target";
@@ -22,6 +22,7 @@ import "./plugin-tools.css";
 import "./webshell-themes.css";
 import "./terminal-themes.css";
 import "./mobile/styles.css";
+import "./terminal-input-actions.css";
 import "./mobile/keyboard-dock.css";
 import "./herdr-activity.css";
 import "./herdr-attention.css";
@@ -35,7 +36,7 @@ import "./plugins/file-transfer/pane-drop.css";
 
 import { createClient } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-web";
-import { createIcons, icons } from "lucide";
+import { setIconName, updateIcons } from "./ui-icons";
 
 import {
   deleteStoredFont,
@@ -82,6 +83,7 @@ import {
   STATUS_REFRESH_MS,
 } from "./config";
 import { createConfirmDialog } from "./confirm-dialog";
+import { syncWorkspaceHeader, syncStatusLine } from "./workspace-header";
 import { statusForEmptyWorkspace } from "./empty-workspace-status";
 import { resttyFontSourcesFor, startupFontSourcesFor, storedFontToResttyPreset } from "./font-registry";
 import { clamp, clampFloatingPoint, floatingViewportBounds } from "./floating-position";
@@ -601,7 +603,10 @@ const mobileKeyboard = createMobileKeyboardController({
   },
   onAction: runMobileAction,
   onPhrase: runMobileQuickPhrase,
-  onLayoutChange: scheduleTerminalSizeRefresh,
+  onLayoutChange: () => {
+    mobileClock.update();
+    scheduleTerminalSizeRefresh();
+  },
   tr,
 });
 mobileSystemKeyboard = createMobileSystemKeyboardController({
@@ -1478,15 +1483,14 @@ async function init() {
   void loadPlugins();
   handleViewportChange();
   mobileSystemKeyboard.applyPreference();
-  void sshProfileSettings.load();
   void document.fonts?.ready.then(() => handleViewportChange()).catch(() => {});
-  createIcons({ icons });
+  updateIcons();
   setInterval(updateActiveDetails, STATUS_REFRESH_MS);
   pomodoroTicker.start();
   startPomodoroPolling();
   startNotificationsPolling();
-  await pomodoro.refresh(false);
-  await refreshNotifications({ showToast: true });
+  void pomodoro.refresh(false);
+  void refreshNotifications({ showToast: true });
   const sshUrlOpen = await prepareSshUrlOpen();
   await loadInstances();
   if (selectedSelector) {
@@ -2790,6 +2794,7 @@ function updateViewportMetrics() {
   applyViewportMetrics({
     keyboardInsetThresholdPx: MOBILE_KEYBOARD_INSET_THRESHOLD_PX,
   });
+  syncInputActionDock(elements);
 }
 
 function handleViewportChange() {
@@ -2818,6 +2823,7 @@ function bindSettingsTabs() {
 function activateSettingsTab(tabId: string) {
   if (tabId === "terminal") void agentUpdates.refresh();
   if (!activateSettingsPanel(elements, tabId)) return;
+  if (tabId === "remote-hosts") sshProfileSettings.activate();
   if (tabId === "remote-control") void remoteControlSettings.activate();
   if (tabId === "plugins") {
     if (!pluginsLoaded && !pluginsLoading) {
@@ -3387,9 +3393,7 @@ function applySettings(options: { resizeTerminals?: boolean } = {}) {
   const { theme, font, resttyTheme } = appearance;
   applyI18n();
   sshProfileSettings.render();
-  if (!elements.newTabMenu.hidden) {
-    renderNewTabMenu();
-  }
+  renderNewTabMenu();
   applyThemeVariables(elements.webshell, resttyTheme);
   applyThemeVariables(elements.terminalStage, resttyTheme);
   elements.localeSelect.value = settings.locale;
@@ -3456,7 +3460,6 @@ function applySettings(options: { resizeTerminals?: boolean } = {}) {
   }
   renderTabs();
   updateActiveDetails();
-  mobileClock.start();
 }
 
 function currentTheme(): TerminalTheme {
@@ -3784,8 +3787,7 @@ function toggleTunnelTokenVisibility(button: HTMLButtonElement) {
   button.setAttribute("aria-label", label);
   button.title = label;
   const icon = button.querySelector<HTMLElement>("[data-lucide]");
-  icon?.setAttribute("data-lucide", nextVisible ? "eye-off" : "eye");
-  updateIcons();
+  if (icon) setIconName(icon, nextVisible ? "eye-off" : "eye");
   input.focus();
 }
 
@@ -5337,6 +5339,7 @@ function removeAIChatSessionsForTerminalTargets(targets: AIChatTerminalTarget[])
 }
 
 function renderNewTabMenu() {
+  if (elements.newTabMenu.hidden) return;
   const selectable = selectableSessionBackends(sessionBackendsState);
   const preferred = preferredBackendForNewTab();
   const backendHtml = renderNewTabMenuView(
@@ -5369,8 +5372,8 @@ function renderNewTabMenu() {
 function toggleNewTabMenu() {
   if (elements.newTabMenu.hidden) {
     prepareAppMobileOverlay();
-    renderNewTabMenu();
     elements.newTabMenu.hidden = false;
+    renderNewTabMenu();
     positionNewTabMenu();
     elements.newTabButton.setAttribute("aria-expanded", "true");
     return;
@@ -5409,7 +5412,7 @@ function positionNewTabMenu() {
 }
 
 function closeNewTabMenu() {
-  elements.newTabMenu.hidden = true;
+  sshNewTabMenu.close();
   elements.newTabMenu.style.left = "";
   elements.newTabMenu.style.top = "";
   elements.newTabMenu.style.right = "";
@@ -6657,7 +6660,7 @@ function renderTabs() {
     });
     input.addEventListener("blur", () => void commitTabRename(input.dataset.renameTab ?? "", input.value));
   });
-  if (result.rendered) updateIcons();
+  if (result.rendered) updateIcons(elements.tabList);
   terminalInputActions.render();
   focusRenameInput();
 }
@@ -7012,25 +7015,26 @@ function updateActiveDetails() {
   const pane = activePane(tab);
   discardInactiveRemoteClipboardRetries(allPanes(), pane?.id);
   if (!tab || !pane) {
-    elements.emptyState.hidden = false;
-    elements.targetLabel.textContent = selectedSelector ? selectorLabel(selectedSelector) : tr("status.instance");
-    elements.instanceStatusDot.dataset.status = selectedInstance()?.status ?? "unknown";
+    syncWorkspaceHeader(elements, {
+      empty: true,
+      target: selectedSelector ? selectorLabel(selectedSelector) : tr("status.instance"),
+      status: selectedInstance()?.status ?? "unknown",
+      title: tr("app.title"),
+    });
     const status = statusForEmptyWorkspace({
       message: elements.statusLine.textContent ?? "",
       tone: (elements.statusLine.dataset.tone as Tone | undefined) ?? "neutral",
     }, tr("status.idle"));
     setGlobalStatus(status.message, status.tone);
-    document.title = tr("app.title");
-    mobileAgentKeyboard.refresh();
-    terminalControl.render();
-    return;
+  } else {
+    syncWorkspaceHeader(elements, {
+      empty: false,
+      target: selectorLabel(tab.selector),
+      status: instanceForSelector(tab.selector)?.status ?? "running",
+      title: `${tabCurrentTitle(tab)} - ${tr("app.title")}`,
+    });
+    setGlobalStatus(pane.status, pane.tone);
   }
-
-  elements.emptyState.hidden = true;
-  elements.targetLabel.textContent = selectorLabel(tab.selector);
-  elements.instanceStatusDot.dataset.status = instanceForSelector(tab.selector)?.status ?? "running";
-  setGlobalStatus(pane.status, pane.tone);
-  document.title = `${tabCurrentTitle(tab)} - ${tr("app.title")}`;
   mobileAgentKeyboard.refresh();
   terminalControl.render();
 }
@@ -7057,8 +7061,7 @@ function markPaneConnected(pane: TerminalPane) {
 }
 
 function setGlobalStatus(message: string, tone: Tone = "neutral") {
-  elements.statusLine.textContent = message;
-  elements.statusLine.dataset.tone = tone;
+  syncStatusLine(elements.statusLine, message, tone);
 }
 
 function sendActivePaneKeyInput(data: string): boolean {
@@ -7297,8 +7300,4 @@ function selectedInstance(): Instance | undefined {
 function instanceForSelector(selector: string): Instance | undefined {
   const normalized = normalizeSelector(selector);
   return instances.find((instance) => instanceSelector(instance) === normalized);
-}
-
-function updateIcons() {
-  createIcons({ icons });
 }

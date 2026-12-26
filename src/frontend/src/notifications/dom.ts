@@ -18,7 +18,7 @@ export type NotificationDomOptions = {
   elements: NotificationDomElements;
   prepareOverlay: () => void;
   focusTerminal: () => void;
-  updateIcons: () => void;
+  updateIcons: (root: HTMLElement) => void;
 };
 
 export function createNotificationDom(options: NotificationDomOptions) {
@@ -48,6 +48,7 @@ export function createNotificationDom(options: NotificationDomOptions) {
     if (list !== lastList) {
       lastList = list;
       elements.notificationList.innerHTML = list;
+      options.updateIcons(elements.notificationList);
       if (focusedAction && hasNotifications && !elements.notificationsMenu.hidden) {
         const actions = Array.from(elements.notificationList.querySelectorAll<HTMLElement>("[data-notification-id]:not([hidden])"));
         const next = actions.find(item => item.dataset.notificationId === focusedAction.dataset.notificationId
@@ -66,7 +67,6 @@ export function createNotificationDom(options: NotificationDomOptions) {
         closeModal();
       }
     }
-    options.updateIcons();
   }
 
   function renderModal(notification: WebshellNotification, tr: Translate) {
@@ -81,7 +81,7 @@ export function createNotificationDom(options: NotificationDomOptions) {
     lastModal = html;
     elements.notificationModalBody.innerHTML = html;
     elements.notificationModal.hidden = false;
-    options.updateIcons();
+    options.updateIcons(elements.notificationModalBody);
     elements.notificationModalBody.querySelector("button")?.focus({ preventScroll: true });
   }
 

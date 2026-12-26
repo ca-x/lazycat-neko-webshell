@@ -165,6 +165,7 @@ export async function runSettingsUiScenario() {
     await wait('document.querySelector("#settingsTabs").getAttribute("aria-orientation") === "vertical"');
     assert.equal(await evaluate('document.activeElement.dataset.settingsTab'), "plugins");
     await browser.command(["set", "viewport", "375", "812"]);
+    await wait('document.querySelector("#settingsTabs").getAttribute("aria-orientation") === "horizontal"');
     await click("[data-settings-tab=appearance]");
     await evaluate('for(const [side,value] of Object.entries({top:42,left:34,right:28,bottom:34})) document.documentElement.style.setProperty("--lzc-safe-area-"+side,value+"px")');
     assert.equal(await evaluate('(()=>{const h=getComputedStyle(document.querySelector(".settings-header")),n=getComputedStyle(document.querySelector(".settings-navigation-trigger")),p=getComputedStyle(document.querySelector(".settings-panels"));return parseFloat(h.paddingTop)>=42&&parseFloat(h.paddingLeft)>=34&&parseFloat(h.paddingRight)>=28&&parseFloat(n.paddingLeft)>=34&&parseFloat(n.paddingRight)>=28&&parseFloat(p.paddingLeft)>=34&&parseFloat(p.paddingRight)>=28&&parseFloat(p.paddingBottom)>=34})()'), true);

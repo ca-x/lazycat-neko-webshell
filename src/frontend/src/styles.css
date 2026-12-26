@@ -925,7 +925,27 @@ textarea:focus-visible {
   color: var(--accent-fg);
 }
 
-.ssh-new-tab-wide-action small,
+.ssh-new-tab-wide-action small {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--menu-muted);
+  line-height: 1.35;
+}
+
+.new-tab-menu .ssh-new-tab-wide-action.primary {
+  grid-template-columns: 17px minmax(0, 1fr);
+  row-gap: 2px;
+  padding-block: 8px;
+}
+
+.ssh-new-tab-wide-action.primary small {
+  grid-column: 2;
+}
+
 .ssh-new-tab-rows button small {
   justify-self: end;
   max-width: 96px;
@@ -3315,6 +3335,12 @@ textarea:focus-visible {
 
 .terminal-mount .pane-canvas {
   font-family: var(--term-font-family);
+}
+
+/* Restty owns the viewport. Browser anchoring to its spacer can turn a
+   height change into a user scroll before the new grid is rendered. */
+.terminal-mount .restty-native-scroll-host {
+  overflow-anchor: none;
 }
 
 .terminal-mount.herdr-scrollback-fallback .pane-canvas {

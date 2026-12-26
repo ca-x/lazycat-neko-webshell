@@ -1,5 +1,6 @@
 import type { PluginDescriptor } from "../gen/lazycat/webshell/v1/capability_pb";
 import type { MessageKey } from "../i18n";
+import { setIconName } from "../ui-icons";
 import { pluginDisplayName, pluginIcon } from "../plugin-utils";
 import { escapeAttr, escapeHtml } from "../utils";
 
@@ -79,7 +80,7 @@ function patchPluginToolTabButton(button: HTMLButtonElement | undefined, item: P
     tooltip.textContent = item.label;
   }
   const icon = button.querySelector<HTMLElement>("[data-lucide]");
-  if (icon) icon.dataset.lucide = item.icon;
+  if (icon) setIconName(icon, item.icon);
 }
 
 function pluginToolTabButtons(container: HTMLElement): HTMLButtonElement[] {

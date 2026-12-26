@@ -175,6 +175,7 @@ export function renderShell(app: HTMLElement): ShellElements {
           </div>
         </div>
         <div class="topbar-actions">
+          <div class="terminal-input-actions-surface" id="terminalInputActionsSurface" hidden></div>
           <div class="instance-switcher" id="instanceSwitcher">
             <button class="icon-button status-icon" id="instanceButton" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Switch instance" title="Switch instance" data-i18n-aria="action.switchInstance" data-i18n-title="action.switchInstance">
               <span class="status-dot" id="instanceStatusDot" data-status="unknown"></span>
@@ -304,8 +305,6 @@ export function renderShell(app: HTMLElement): ShellElements {
 
       ${renderMobileKeyboardView()}
       ${renderMobileWorkspaceOverviewShell()}
-
-      <div class="terminal-input-actions-surface" id="terminalInputActionsSurface" hidden></div>
 
       <aside class="plugin-sidebar" id="pluginSidebar" aria-label="Tools" data-i18n-aria="section.plugins" hidden>
         <header class="plugin-sidebar-header">

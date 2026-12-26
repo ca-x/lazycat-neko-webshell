@@ -40,7 +40,7 @@ export type SshProfileSettingsControllerOptions = {
   lightosFeaturesEnabled: () => boolean;
   getBackupLimit: () => number;
   setBackupLimit: (value: number) => void;
-  updateIcons: () => void;
+  updateIcons: (root: HTMLElement) => void;
   confirmDanger: (request: {
     title: string;
     message: string;
@@ -53,6 +53,9 @@ export type SshProfileSettingsControllerOptions = {
 };
 
 export function createSshProfileSettingsController(options: SshProfileSettingsControllerOptions) {
+  // Bind the label, reads and writes to the same instance for this editor session.
+  let target: { selector: string; label: string } | undefined;
+  let pendingActivation = false;
   let profiles: SshProfile[] = [];
   let configHosts: SshConfigHost[] = [];
   let selectedId: string | undefined;
@@ -92,10 +95,7 @@ export function createSshProfileSettingsController(options: SshProfileSettingsCo
     if (target?.closest<HTMLButtonElement>("[data-ssh-config-host-new]")) {
       selectedConfigHostAlias = "";
       hostDraft = emptyHostDraft();
-      keyFile = undefined;
-      keyPathDraft = "";
-      keyContentDraft = "";
-      keyDirty = false;
+      clearKeyDraft();
       render();
       return;
     }
@@ -190,12 +190,29 @@ export function createSshProfileSettingsController(options: SshProfileSettingsCo
   }
 
   async function loadConfigState() {
-    normalizeConfigSource();
     configView = await fetchSshConfig(configSelector());
     configContent = configView.content;
     configDirty = false;
     configHosts = configView.hosts;
     selectFirstHostIfNeeded();
+    clearKeyDraft();
+  }
+
+  function configSelector(): string | undefined {
+    return configSource === "lightos" ? target?.selector : undefined;
+  }
+
+  function resetConfig() {
+    configView = undefined;
+    configContent = "";
+    configDirty = false;
+    configHosts = [];
+    selectedConfigHostAlias = "";
+    hostDraft = emptyHostDraft();
+    clearKeyDraft();
+  }
+
+  function clearKeyDraft() {
     keyFile = undefined;
     keyPathDraft = "";
     keyContentDraft = "";
@@ -203,21 +220,20 @@ export function createSshProfileSettingsController(options: SshProfileSettingsCo
     keyContentVisible = false;
   }
 
-  function normalizeConfigSource() {
-    if (!lightosConfigAvailable()) {
-      configSource = "provider";
+  function activate() {
+    const selected = options.getSelectedSelector();
+    const selector = options.lightosFeaturesEnabled() && !isSshSelector(selected) ? selected : "";
+    if (target?.selector === selector) return;
+    if (busy) {
+      pendingActivation = true;
+      return;
     }
-  }
-
-  function configSelector(): string | undefined {
-    return configSource === "lightos" && lightosConfigAvailable()
-      ? options.getSelectedSelector()
-      : undefined;
-  }
-
-  function lightosConfigAvailable(): boolean {
-    const selector = options.getSelectedSelector();
-    return Boolean(options.lightosFeaturesEnabled() && selector && !isSshSelector(selector));
+    const first = !target;
+    target = { selector, label: options.getSelectedLabel() };
+    configSource = selector ? "lightos" : "provider";
+    resetConfig();
+    if (first) void load();
+    else void loadConfigOnly();
   }
 
   function selectFirstHostIfNeeded() {
@@ -249,11 +265,7 @@ export function createSshProfileSettingsController(options: SshProfileSettingsCo
     if (!host) return;
     selectedConfigHostAlias = documentHostAlias(host);
     hostDraft = hostDraftFromDocumentHost(host);
-    keyFile = undefined;
-    keyPathDraft = "";
-    keyContentDraft = "";
-    keyDirty = false;
-    keyContentVisible = false;
+    clearKeyDraft();
     render();
   }
 
@@ -377,7 +389,9 @@ export function createSshProfileSettingsController(options: SshProfileSettingsCo
       return;
     }
     if (input instanceof HTMLSelectElement && input.matches("[data-ssh-config-source]")) {
-      configSource = input.value === "provider" ? "provider" : "lightos";
+      if (busy || input.value === configSource) return;
+      configSource = input.value === "provider" || !target?.selector ? "provider" : "lightos";
+      resetConfig();
       void loadConfigOnly();
       return;
     }
@@ -554,7 +568,11 @@ export function createSshProfileSettingsController(options: SshProfileSettingsCo
       options.onStatus(error instanceof Error ? error.message : String(error), "error");
     } finally {
       busy = false;
-      render();
+      if (pendingActivation) {
+        pendingActivation = false;
+        if (!options.root.closest("[hidden]")) activate();
+      }
+      if (!busy) render();
     }
   }
 
@@ -570,6 +588,7 @@ export function createSshProfileSettingsController(options: SshProfileSettingsCo
   };
 
   function render(renderOptions: RenderOptions = {}) {
+    if (!target) return;
     options.root.innerHTML = renderSshProfileSettingsView({
       tr: options.tr,
       configExpanded: options.root.querySelector<HTMLDetailsElement>("#ssh-config-editor")?.open ?? false,
@@ -584,10 +603,10 @@ export function createSshProfileSettingsController(options: SshProfileSettingsCo
       busy,
       configView,
       configSource,
-      configSourceLabel: lightosConfigAvailable()
-        ? `${options.getSelectedLabel()} ~/.ssh/config`
+      configSourceLabel: target.selector
+        ? `${target.label} ~/.ssh/config`
         : options.tr("sshSettings.currentLightosConfig"),
-      lightosConfigAvailable: lightosConfigAvailable(),
+      lightosConfigAvailable: Boolean(target.selector),
       configMode,
       configContent,
       configDirty,
@@ -600,7 +619,7 @@ export function createSshProfileSettingsController(options: SshProfileSettingsCo
       keyContentVisible,
       keyDirty,
     });
-    options.updateIcons();
+    options.updateIcons(options.root);
     if (renderOptions.focusSearch) {
       const search = options.root.querySelector<HTMLInputElement>("[data-ssh-search]");
       search?.focus();
@@ -609,12 +628,7 @@ export function createSshProfileSettingsController(options: SshProfileSettingsCo
     }
   }
 
-  render();
-
-  return {
-    load,
-    render,
-  };
+  return { activate, render };
 }
 
 function upsertProfile(profiles: SshProfile[], profile: SshProfile): SshProfile[] {

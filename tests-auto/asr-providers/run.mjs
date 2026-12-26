@@ -88,7 +88,7 @@ export async function runAsrProviderScenario() {
     assert.equal(ready, false);
     assert.equal(calls.filter(call => call.operation === "download").length, 2);
     assert.equal(calls.filter(call => call.operation === "remove").length, 1);
-    recordingServer = await createServer({ configFile: false, root: fileURLToPath(new URL("../../", import.meta.url)), server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
+    recordingServer = await createServer({ configFile: false, cacheDir: "node_modules/.vite-asr-fixture", root: fileURLToPath(new URL("../../", import.meta.url)), server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
     await recordingServer.listen();
     await browser.navigate(`http://127.0.0.1:${recordingServer.httpServer.address().port}/tests-auto/asr-providers/fixture.html`);
     await browser.command(["set", "viewport", "1280", "900"]);
@@ -96,11 +96,25 @@ export async function runAsrProviderScenario() {
     const voice = "[data-terminal-input-action=voice]";
     const primary = ".terminal-input-action-button";
     assert.equal(await evaluate('document.querySelector("[data-terminal-desktop-voice]")'), null);
-    await click(primary);
-    await browser.command(["focus", voice]); await browser.press("Enter");
+    assert.equal(await evaluate(`(() => {
+      qa.primary = document.querySelector(".topbar-actions .terminal-input-action-button");
+      const icons = Array.from(document.querySelectorAll("svg[data-lucide]"));
+      const observer = new MutationObserver(() => {});
+      observer.observe(qa.primary.parentElement, { attributes: true, childList: true, subtree: true });
+      for (const key of "abcdefghijklmnopqrst") document.dispatchEvent(new KeyboardEvent("keydown", {key}));
+      const changes = observer.takeRecords();
+      observer.disconnect();
+      return changes.length === 0 && icons.length > 0 && icons.every(icon => icon.isConnected);
+    })()`), true, "ordinary keys must leave the input toolbar and existing icons untouched");
+    await browser.command(["focus", primary]); await browser.press("Enter");
+    assert.equal(await evaluate('document.activeElement.matches("[data-terminal-input-action=voice]")'), true);
+    await browser.press("Escape");
+    assert.equal(await evaluate('document.activeElement === qa.primary'), true);
+    await browser.press("Enter"); await browser.press("Enter");
     await wait('document.querySelector(".terminal-input-actions-surface").dataset.state==="recording" && window.qa.streams.length===1');
     assert.equal(await evaluate('document.querySelector(".terminal-input-action-menu").hidden'), true);
     assert.equal(await evaluate('document.activeElement.classList.contains("terminal-input-action-button")'), true);
+    assert.equal(await evaluate('!!qa.primary.querySelector("svg.lucide-square")'), true);
     await browser.screenshot(artifacts + "recording-desktop.png");
     await evaluate('window.qa.switchProfile()');
     await browser.command(["focus", primary]); await browser.press("Enter");
@@ -121,6 +135,8 @@ export async function runAsrProviderScenario() {
     await evaluate('window.qa.mobile(true)');
     await browser.command(["set", "viewport", "390", "844"]);
     assert.equal(await evaluate('document.querySelector("[data-terminal-desktop-voice]")'), null);
+    assert.equal(await evaluate('document.querySelector(".mobile-keyboard-toolbar .terminal-input-action-button") === qa.primary'), true);
+    assert.equal(await evaluate('!!qa.primary.querySelector("svg.lucide-paperclip")'), true);
     await click(".terminal-input-action-button");
     await wait('!document.querySelector(".terminal-input-action-menu").hidden');
     assert.equal(await evaluate('document.querySelector("[data-terminal-input-action=voice]").disabled'), false);
@@ -148,6 +164,7 @@ export async function runAsrProviderScenario() {
     ]);
     await wait('qa.stopped()');
     assert.equal(await evaluate('qa.uploads.length'), 3, "cancelled touch must not submit audio");
+    await browser.command(["set", "viewport", "1280", "900"]);
     await evaluate('qa.mobile(false);qa.failUpload=true;document.querySelector("#emptyState").hidden=true');
     await click(primary); await click(voice);
     await wait('document.querySelector(".terminal-input-actions-surface").dataset.state==="recording"');

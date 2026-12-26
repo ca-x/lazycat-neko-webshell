@@ -21,7 +21,7 @@ export type SshNewTabMenuRenderOptions = {
 export type SshNewTabMenuControllerOptions = {
   root: HTMLElement;
   tr: Translate;
-  updateIcons: () => void;
+  updateIcons: (root: HTMLElement) => void;
   onDirectTarget: (target: string) => void | Promise<void>;
   onProviderTarget: (target: string) => void | Promise<void>;
   onOpenProfile: (selector: string) => void | Promise<void>;
@@ -43,13 +43,20 @@ export function createSshNewTabMenuController(options: SshNewTabMenuControllerOp
   let targetDraft = "";
   let stage: MenuStage = "entry";
   let lastRender: SshNewTabMenuRenderOptions | undefined;
-  let loadState: LoadState = {
-    key: "",
-    loading: false,
-    profiles: [],
-    configHosts: [],
-    error: "",
-  };
+  let loadState = emptyLoadState();
+
+  function emptyLoadState(): LoadState {
+    return { key: "", loading: false, profiles: [], configHosts: [], error: "" };
+  }
+
+  function close() {
+    if (options.root.hidden) return;
+    options.root.hidden = true;
+    lastRender = undefined;
+    loadState = emptyLoadState();
+    stage = "entry";
+    targetDraft = "";
+  }
 
   options.root.addEventListener("input", (event) => {
     const input = event.target instanceof HTMLInputElement
@@ -103,16 +110,19 @@ export function createSshNewTabMenuController(options: SshNewTabMenuControllerOp
   });
 
   function render(renderOptions: SshNewTabMenuRenderOptions) {
+    if (options.root.hidden) return;
     if (lastRender && loadKey(lastRender.context) !== loadKey(renderOptions.context)) {
       stage = "entry";
       targetDraft = "";
+      loadState = emptyLoadState();
     }
     lastRender = renderOptions;
     if (renderOptions.context.sshAvailable) {
-      refreshData(renderOptions.context, { force: Boolean(options.root.hidden) });
+      refreshData(renderOptions.context);
     }
     const focusedBackend = document.activeElement instanceof HTMLButtonElement && options.root.contains(document.activeElement)
       ? document.activeElement.dataset.newTabBackend : undefined;
+    const focusedInput = options.root.querySelector<HTMLInputElement>("[data-ssh-new-tab-target]:focus");
     options.root.innerHTML = renderSshNewTabMenu({
       ...renderOptions,
       stage,
@@ -123,7 +133,12 @@ export function createSshNewTabMenuController(options: SshNewTabMenuControllerOp
       error: loadState.error,
       tr: options.tr,
     });
-    options.updateIcons();
+    options.updateIcons(options.root);
+    if (focusedInput) {
+      const input = options.root.querySelector<HTMLInputElement>("[data-ssh-new-tab-target]");
+      input?.focus({ preventScroll: true });
+      input?.setSelectionRange(focusedInput.selectionStart, focusedInput.selectionEnd);
+    }
     if (focusedBackend) options.root.querySelector<HTMLButtonElement>(`[data-new-tab-backend="${CSS.escape(focusedBackend)}"]`)?.focus();
   }
 
@@ -158,20 +173,17 @@ export function createSshNewTabMenuController(options: SshNewTabMenuControllerOp
     return Boolean(loadState.loading || loadState.configHosts.length || loadState.profiles.some((profile) => profile.enabled));
   }
 
-  function refreshData(context: SshNewTabMenuContext, options: { force?: boolean } = {}) {
+  function refreshData(context: SshNewTabMenuContext) {
     const key = loadKey(context);
-    if ((loadState.key === key && !options.force) || loadState.loading) return;
-    loadState = {
-      ...loadState,
-      key,
-      loading: true,
-      error: "",
-    };
+    if (loadState.key === key) return;
+    // Object identity distinguishes a reopened menu even for the same selector.
+    const request = { ...emptyLoadState(), key, loading: true };
+    loadState = request;
     void Promise.all([
       fetchSshProfiles(),
       fetchSshConfigHosts(context.lightosDirectAvailable ? context.selectedSelector : undefined),
     ]).then(([profiles, configHosts]) => {
-      if (loadState.key !== key) return;
+      if (loadState !== request) return;
       loadState = {
         key,
         loading: false,
@@ -181,7 +193,7 @@ export function createSshNewTabMenuController(options: SshNewTabMenuControllerOp
       };
       rerenderIfOpen();
     }).catch((error) => {
-      if (loadState.key !== key) return;
+      if (loadState !== request) return;
       loadState = {
         ...loadState,
         loading: false,
@@ -221,12 +233,14 @@ export function createSshNewTabMenuController(options: SshNewTabMenuControllerOp
   }
 
   return {
+    close,
     render,
   };
 }
 
 function loadKey(context: SshNewTabMenuContext): string {
-  return context.lightosDirectAvailable ? `target:${context.selectedSelector}` : "provider";
+  if (!context.sshAvailable) return "disabled";
+  return `${context.lightosDirectAvailable ? "target" : "provider"}:${context.selectedSelector}`;
 }
 
 function renderSshNewTabMenu(state: SshNewTabMenuRenderOptions & {

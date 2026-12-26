@@ -167,6 +167,9 @@ export function createAppOverlaysController(options: {
     closeSettingsMenu();
     if (tabId) {
       options.activateSettingsTab(tabId);
+    } else if (elements.settingsPage.querySelector('[data-settings-panel="remote-hosts"]:not([hidden])')) {
+      // The selected instance may have changed while its SSH editor was closed.
+      options.activateSettingsTab("remote-hosts");
     }
     if (!options.pluginsLoaded() && !options.pluginsLoading()) {
       options.loadPlugins();

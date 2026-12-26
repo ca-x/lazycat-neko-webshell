@@ -1,7 +1,9 @@
 import '/src/frontend/src/styles.css';
 import '/src/frontend/src/mobile/styles.css';
 import '/src/frontend/src/terminal-input-actions.css';
-import { createIcons, icons } from 'lucide';
+import '/src/frontend/src/mobile/keyboard-dock.css';
+import { updateIcons } from '/src/frontend/src/ui-icons.ts';
+import { syncInputActionDock } from '/src/frontend/src/mobile/input-action-dock.ts';
 import { renderShell } from '/src/frontend/src/shell.ts';
 import { translate } from '/src/frontend/src/i18n.ts';
 import { createTerminalInputActionController } from '/src/frontend/src/terminal-input-actions.ts';
@@ -23,12 +25,12 @@ const controller = createTerminalInputActionController({
   uploadFilesToTemporaryDirectory: () => [], temporaryDirectoryFileUploadVisible: () => false,
   temporaryDirectoryFileUploadAvailable: () => false, imageUploadAvailable: () => false,
   focusTerminal: () => {}, tr: (key, values) => translate('en', key, values),
-  onStatus: (text, tone) => qa.statuses.push({ text, tone }), updateIcons: () => createIcons({ icons }),
+  onStatus: (text, tone) => qa.statuses.push({ text, tone }), updateIcons,
 });
 qa.disable = () => { qa.enabled = false; controller.render(); };
 qa.enable = () => { qa.enabled = true; controller.render(); };
-qa.mobile = enabled => { document.body.classList.toggle('mobile-controls-enabled', enabled); controller.render(); };
+qa.mobile = enabled => { document.body.classList.toggle('mobile-controls-enabled', enabled); syncInputActionDock(elements); controller.render(); };
 qa.switchProfile = () => { qa.settings.aiVoiceProviderProfiles = [{ id: 'cloud', provider: 'openai-compatible', apiKey: 'fixture', baseUrl: 'https://example.invalid', model: 'fixture', format: 'wav' }]; qa.settings.aiVoiceActiveProviderProfileId = 'cloud'; controller.render(); };
 qa.resetProfile = () => { qa.settings.aiVoiceProviderProfiles = [local]; qa.settings.aiVoiceActiveProviderProfileId = 'local'; controller.render(); };
 qa.stopped = () => qa.streams.every(stream => stream.getTracks().every(track => track.readyState === 'ended'));
-controller.render(); qa.ready = true;
+controller.render(); updateIcons(); qa.ready = true;

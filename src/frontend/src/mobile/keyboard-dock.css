@@ -79,7 +79,37 @@ body.mobile-controls-enabled .mobile-expanded-keyboard {
   width: min(100%, 760px);
 }
 
+.mobile-keyboard-toolbar .terminal-input-action-button {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+}
+
+.mobile-keyboard-toolbar .terminal-input-action-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.mobile-keyboard-toolbar .terminal-input-action-menu,
+.mobile-keyboard-toolbar .terminal-input-recording-pill {
+  position: fixed;
+  top: auto;
+  bottom: calc(100% - var(--app-viewport-offset-top) - var(--app-viewport-height) + var(--mobile-shortcuts-height) + var(--lzc-safe-area-inset-bottom) + 6px);
+}
+
+.mobile-keyboard-toolbar .terminal-input-action-menu {
+  right: max(10px, var(--lzc-safe-area-inset-right));
+  max-height: calc(var(--app-viewport-height) - var(--mobile-shortcuts-height) - var(--lzc-safe-area-inset-bottom) - 12px);
+}
+
+.mobile-keyboard-toolbar .terminal-input-menu-item {
+  min-height: 44px;
+  font-size: 14px;
+}
+
 .mobile-keyboard-quick-keys {
+  container-type: inline-size;
+  scroll-snap-type: x proximity;
   display: flex;
   align-items: center;
   flex: 1 1 auto;
@@ -120,14 +150,25 @@ body.mobile-controls-enabled .mobile-expanded-keyboard {
   -webkit-user-select: none;
 }
 
+.mobile-keyboard-quick-keys button { scroll-snap-align: start; }
 .mobile-keyboard-quick-keys button[data-mobile-key-width="lg"] { min-width: 74px; }
 .mobile-keyboard-toolbar-actions button { width: 44px; min-width: 44px; padding: 0; }
 .mobile-keyboard-quick-keys button.mobile-quick-key[data-mobile-shortcut] {
-  flex: 0 0 44px;
-  width: 44px;
+  flex-basis: var(--quick-key-width, 44px);
   min-width: 44px;
   padding: 0;
   font-size: 13px;
+}
+
+/* Fit whole keys between the safe area and the fixed toolbar actions. */
+@container (142px <= width < 191px) {
+  .mobile-quick-key { --quick-key-width: calc((100% - 10px) / 3); }
+}
+@container (191px <= width < 240px) {
+  .mobile-quick-key { --quick-key-width: calc((100% - 15px) / 4); }
+}
+@container (240px <= width < 289px) {
+  .mobile-quick-key { --quick-key-width: calc((100% - 20px) / 5); }
 }
 .mobile-keyboard-toolbar-actions svg { width: 18px; height: 18px; }
 

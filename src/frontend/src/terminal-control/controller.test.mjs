@@ -25,3 +25,27 @@ test("HC remains writable in single-controller mode without unsupported control 
   assert.deepEqual(await controller.prepareAttach(native), { cols: 80, rows: 24, controlMode: "single" });
   assert.equal(controller.canWrite(native, { report: false }), false);
 });
+
+test("refreshing an unchanged control overlay preserves its controls and never scans the whole page", () => {
+  const pane = { id: "native", sessionId: "a", sessionBackend: "webshell", mount: { classList: { toggle() {} } } };
+  const overlayRoot = { hidden: true, innerHTML: "", addEventListener() {} };
+  const roots = [];
+  const controller = createTerminalControlController({
+    settings: () => ({ terminalSingleControllerMode: true }),
+    overlayRoot, activePane: () => pane, panes: () => [pane], tr: key => key,
+    onStatus() {}, onRenderIcons: root => roots.push(root), onTakeControlResize() {},
+  });
+  controller.render();
+  assert.equal(roots.length, 0);
+  controller.noteControlState(pane, { controller: false });
+  assert.match(overlayRoot.innerHTML, /take-control/);
+  overlayRoot.innerHTML = "rendered SVG";
+  controller.render();
+  assert.equal(overlayRoot.innerHTML, "rendered SVG");
+  controller.noteControlState(pane, { controller: true });
+  assert.match(overlayRoot.innerHTML, /release-control/);
+  controller.forgetPane(pane);
+  assert.equal(overlayRoot.hidden, true);
+  assert.equal(overlayRoot.innerHTML, "");
+  assert.deepEqual(roots, [overlayRoot, overlayRoot]);
+});

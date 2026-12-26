@@ -23,11 +23,9 @@ export function createMobileClockController(options: MobileClockControllerOption
   function update() {
     const settings = options.settings();
     const clock = options.elements.clock;
+    window.clearTimeout(timer);
     clock.hidden = !settings.mobileClockEnabled;
-    if (!settings.mobileClockEnabled) {
-      clock.replaceChildren();
-      return;
-    }
+    if (!settings.mobileClockEnabled || !document.body.classList.contains("mobile-keyboard-expanded")) return;
     const now = new Date();
     const hasPhrases = settings.mobileQuickPhrases.length > 0;
     const showPeriod = !settings.mobileClockUse24Hour && settings.mobileClockShowPeriod;
@@ -37,6 +35,9 @@ export function createMobileClockController(options: MobileClockControllerOption
       showPeriod,
       showSeconds: !hasPhrases,
     });
+    // The collapsed keyboard has no visible clock. Resume immediately on expand.
+    const period = hasPhrases ? 60_000 : 1000;
+    timer = window.setTimeout(update, period - now.getTime() % period);
     renderMobileClockContent(clock, timeText);
     clock.dataset.compact = String(hasPhrases);
     clock.dataset.period = String(showPeriod);
@@ -54,11 +55,6 @@ export function createMobileClockController(options: MobileClockControllerOption
   }
 
   return {
-    start() {
-      update();
-      window.clearInterval(timer);
-      timer = window.setInterval(update, 1000);
-    },
     update,
     updateSettingsState,
   };

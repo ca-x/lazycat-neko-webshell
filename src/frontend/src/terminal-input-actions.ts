@@ -34,7 +34,7 @@ export function createTerminalInputActionController(options: {
   focusTerminal: (pane: TerminalPane) => void;
   tr: Translate;
   onStatus: (message: string, tone?: Tone) => void;
-  updateIcons: () => void;
+  updateIcons: (root: HTMLElement) => void;
 }): TerminalInputActionController {
   let recorder: VoiceAudioRecorder | undefined;
   let paneAtStart: TerminalPane | undefined;
@@ -45,7 +45,6 @@ export function createTerminalInputActionController(options: {
   let uploading = false;
   let runningUpload = false;
   let menuOpen = false;
-  let suppressedByTyping = false;
   let holdTimer = 0;
   let holdStarted = false;
   let audioContext: AudioContext | undefined;
@@ -62,30 +61,18 @@ export function createTerminalInputActionController(options: {
       stopRecording(true);
       return;
     }
-    if (event.key === "Escape" && menuOpen) {
-      menuOpen = false;
-      render();
-      return;
-    }
-    if (event.target instanceof Element && event.target.closest(".terminal-input-actions-surface")) return;
-    if (menuOpen) {
-      menuOpen = false;
-    }
-    if (!recorder && !uploading && !runningUpload) {
-      suppressedByTyping = true;
-    }
+    if (!menuOpen) return;
+    if (event.key !== "Escape" && event.target instanceof Node && options.root.contains(event.target)) return;
+    menuOpen = false;
     render();
+    if (event.key === "Escape") {
+      event.preventDefault();
+      options.root.querySelector<HTMLButtonElement>(".terminal-input-action-button")?.focus({ preventScroll: true });
+    }
   }, true);
 
   document.addEventListener("pointerdown", (event) => {
-    if (!(event.target instanceof Element && options.root.contains(event.target))) {
-      if (suppressedByTyping) {
-        suppressedByTyping = false;
-        render();
-      }
-    }
-    if (!menuOpen) return;
-    if (event.target instanceof Element && options.root.contains(event.target)) return;
+    if (!menuOpen || (event.target instanceof Node && options.root.contains(event.target))) return;
     menuOpen = false;
     render();
   }, true);
@@ -106,7 +93,6 @@ export function createTerminalInputActionController(options: {
       }
       menuOpen = false;
       voiceNotice = undefined;
-      suppressedByTyping = false;
       options.root.hidden = true;
       options.root.replaceChildren();
       return;
@@ -138,8 +124,7 @@ export function createTerminalInputActionController(options: {
             <span>${escapeHtml(options.tr("action.terminalInputUploadFile"))}</span>
           </label>
         </div>
-        <button class="terminal-input-action-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="${escapeAttr(options.tr("action.terminalInputActions"))}" title="${escapeAttr(options.tr("action.terminalInputActions"))}">
-          <i data-lucide="plus"></i>
+        <button class="icon-button terminal-input-action-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="${escapeAttr(options.tr("action.terminalInputActions"))}" title="${escapeAttr(options.tr("action.terminalInputActions"))}">
         </button>
       `;
       bindSurfaceEvents();
@@ -147,7 +132,6 @@ export function createTerminalInputActionController(options: {
     options.root.hidden = false;
     syncSurfaceState();
     updateRecordingPill();
-    options.updateIcons();
   }
 
   function bindSurfaceEvents() {
@@ -190,7 +174,12 @@ export function createTerminalInputActionController(options: {
       event.preventDefault();
       if (event.repeat) return;
       if (recorder || starting) stopRecording(false);
-      else toggleMenu();
+      else {
+        toggleMenu();
+        if (menuOpen) {
+          options.root.querySelector<HTMLElement>('[role="menuitem"]:not([hidden], :disabled, [aria-disabled="true"])')?.focus({ preventScroll: true });
+        }
+      }
     });
 
     voiceButton?.addEventListener("pointerdown", (event) => {
@@ -301,17 +290,18 @@ export function createTerminalInputActionController(options: {
       ? "recording"
       : uploading || runningUpload
         ? "uploading"
-        : suppressedByTyping ? "suppressed-by-typing" : menuOpen ? "open" : "idle";
+        : menuOpen ? "open" : "idle";
 
     if (button) {
-      button.disabled = uploading || runningUpload || suppressedByTyping;
+      button.disabled = uploading || runningUpload;
       button.dataset.state = options.root.dataset.state;
       button.setAttribute("aria-expanded", menuOpen ? "true" : "false");
       const recording = Boolean(recorder || starting);
-      const icon = recording ? "square" : "plus";
+      const icon = recording ? "square" : "paperclip";
       if (button.dataset.icon !== icon) {
         button.innerHTML = `<i data-lucide="${icon}" aria-hidden="true"></i>`;
         button.dataset.icon = icon;
+        options.updateIcons(options.root);
       }
       button.setAttribute("aria-haspopup", recording ? "false" : "menu");
       const title = recording ? options.tr("action.voiceStop") : voiceState.canStart
@@ -325,7 +315,7 @@ export function createTerminalInputActionController(options: {
         || options.imageUploadAvailable()
         || options.temporaryDirectoryFileUploadVisible()
         || options.temporaryDirectoryFileUploadAvailable();
-      menu.hidden = !menuOpen || !hasMenuAction || busy || suppressedByTyping;
+      menu.hidden = !menuOpen || !hasMenuAction || busy;
     }
     if (voiceButton) {
       voiceButton.hidden = !voiceState.visible;
@@ -610,7 +600,7 @@ export function createTerminalInputActionController(options: {
     const label = options.root.querySelector<HTMLElement>(".terminal-input-recording-label");
     if (!pill || !label) return;
     const active = Boolean(starting || recorder || uploading);
-    const notice = active ? undefined : voiceNotice;
+    const notice = active || menuOpen ? undefined : voiceNotice;
     pill.hidden = !active && !notice;
     pill.dataset.feedback = String(Boolean(notice));
     pill.dataset.tone = notice?.tone ?? "neutral";

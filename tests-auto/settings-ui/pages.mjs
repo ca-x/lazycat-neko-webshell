@@ -15,6 +15,10 @@ export async function runSettingsPagesScenario() {
     configHosts: [{ alias: "build", host: "build.example.test", username: "builder", port: 22,
       source: "fixture", identityFiles: [], certificateFiles: [], proxyJump: "", proxyCommand: "" }],
   });
+  const sshRequests = [];
+  server.httpServer.on("request", request => {
+    if (request.url.startsWith("/api/ssh-")) sshRequests.push(request.url.split("?")[0]);
+  });
   const browser = createBrowserDriver({ session: uniqueBrowserSession("settings-pages"), headed: false });
   const click = selector => browser.command(["click", selector]);
   const fill = (selector, value) => browser.command(["fill", selector, value]);
@@ -63,12 +67,19 @@ export async function runSettingsPagesScenario() {
         assert.ok(Number(await evaluate('document.querySelector("#scrollbackLimit").value')) > 0);
         break;
       case "remote-hosts":
+        await wait('document.querySelector("[data-ssh-config-host-row=build]")');
+        assert.deepEqual(sshRequests.sort(), ["/api/ssh-config", "/api/ssh-profiles"]);
         await fill("[data-ssh-search]", "absent-host");
         await wait('!document.querySelector("[data-ssh-config-host-row]")');
         await fill("[data-ssh-search]", "build");
         await wait('document.querySelector("[data-ssh-config-host-row=build]")');
         await click("[data-ssh-profile-action=new-managed]");
         await fill("[data-ssh-profile-field=name]", "Build shell");
+        await click("#closeSettings");
+        await click("#settingsButton");
+        await click("#openSettingsItem");
+        await wait('document.querySelector("[data-ssh-profile-field=name]").checkVisibility()');
+        assert.deepEqual(sshRequests.sort(), ["/api/ssh-config", "/api/ssh-profiles"], "reopening the same target keeps drafts without refetching");
         assert.equal(await evaluate('document.querySelector("[data-ssh-profile-field=name]").value'), "Build shell");
         break;
       case "remote-control":
@@ -134,6 +145,7 @@ export async function runSettingsPagesScenario() {
             await fill("[data-tunnel-profile-field=name]", "Preview tunnel");
             await click("[data-tunnel-token-toggle]");
             await wait('document.querySelector("[data-tunnel-profile-field=authtoken]").type === "text"');
+            assert.equal(await evaluate('!!document.querySelector("[data-tunnel-token-toggle] svg.lucide-eye-off")'), true);
             await browser.press("Escape");
             await wait('!document.querySelector("[data-tunnel-profile-modal]")');
           } else if (plugin === "terminal-mcp") {
@@ -155,6 +167,7 @@ export async function runSettingsPagesScenario() {
     await browser.open(url);
     for (const [name, width, height] of [["desktop", 1280, 850], ["phone", 375, 812]]) {
       viewport = name;
+      sshRequests.length = 0;
       await browser.command(["set", "viewport", String(width), String(height)]);
       if (name === "phone") await browser.navigate(url);
       await wait('document.querySelector("#settingsButton")');
@@ -166,6 +179,7 @@ export async function runSettingsPagesScenario() {
       const available = await evaluate('Array.from(document.querySelectorAll("[data-settings-tab]"), e => e.dataset.settingsTab)');
       assert.deepEqual(available, sections);
       for (const id of sections) {
+        if (id === "remote-hosts") assert.deepEqual(sshRequests, [], "closed SSH views should make no requests");
         if (width <= 760) await click(".settings-navigation-trigger");
         await click(`[data-settings-tab="${id}"]`);
         await wait(`document.querySelector('[data-settings-panel="${id}"]').checkVisibility()`);

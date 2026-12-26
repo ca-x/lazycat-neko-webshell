@@ -13,7 +13,7 @@ type TerminalControlControllerDeps = {
   panes: () => TerminalPane[];
   tr: Translate;
   onStatus: (message: string, tone?: Tone) => void;
-  onRenderIcons: () => void;
+  onRenderIcons: (root: HTMLElement) => void;
   onTakeControlResize: (pane: TerminalPane) => void;
 };
 
@@ -48,6 +48,7 @@ export function createTerminalControlController(deps: TerminalControlControllerD
   const states = new Map<string, PaneControlState>();
   const pendingRequests = new Map<string, PendingControlRequest>();
   let requestSequence = 0;
+  let lastOverlay: string | undefined;
 
   function enabled(): boolean {
     return deps.settings().terminalSingleControllerMode;
@@ -209,8 +210,7 @@ export function createTerminalControlController(deps: TerminalControlControllerD
     const pane = deps.activePane();
     const mode = modeFor(pane);
     const active = Boolean(enabled() && pane && mode !== "unknown");
-    deps.overlayRoot.hidden = !active;
-    deps.overlayRoot.innerHTML = active
+    const html = active
       ? renderTerminalControlOverlayView({
         enabled: true,
         mode,
@@ -221,7 +221,12 @@ export function createTerminalControlController(deps: TerminalControlControllerD
         releaseControlTitle: deps.tr("action.releaseTerminalControl"),
       })
       : "";
-    deps.onRenderIcons();
+    // Keep permission checks and pane effects live; only the markup is reusable.
+    if (html === lastOverlay) return;
+    lastOverlay = html;
+    deps.overlayRoot.hidden = !active;
+    deps.overlayRoot.innerHTML = html;
+    if (active) deps.onRenderIcons(deps.overlayRoot);
   }
 
   function refreshPaneEffects() {

@@ -1,3 +1,4 @@
+import { setIconName } from "./ui-icons.ts";
 import { revealTerminalTab } from "./terminal-tab-navigation.ts";
 import type { SessionBackendId, Tone } from "./types";
 import { escapeAttr, escapeHtml } from "./utils.ts";
@@ -171,7 +172,7 @@ function patchTabElement(element: HTMLElement | undefined, tab: TabViewItem, lab
   if (glyph && glyph.textContent !== tab.pinnedGlyph) glyph.textContent = tab.pinnedGlyph;
 
   const icon = element.querySelector<HTMLElement>(".tab-remote-icon [data-lucide]");
-  if (icon && tab.icon) setAttribute(icon, "data-lucide", tab.icon);
+  if (icon && tab.icon) setIconName(icon, tab.icon);
 
   const rename = element.querySelector<HTMLInputElement>(".tab-rename[data-rename-tab]");
   if (rename) {
