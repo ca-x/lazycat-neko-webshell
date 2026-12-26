@@ -1,6 +1,8 @@
 import '/src/frontend/src/styles.css';
 import '/src/frontend/src/mobile/styles.css';
+import '/src/frontend/src/terminal-input-actions.css';
 import '/src/frontend/src/mobile/keyboard-dock.css';
+import {syncInputActionDock} from '/src/frontend/src/mobile/input-action-dock.ts';
 import {createIcons, icons} from 'lucide';
 import {renderShell} from '/src/frontend/src/shell.ts';
 import {translate} from '/src/frontend/src/i18n.ts';
@@ -14,6 +16,9 @@ import {prepareMobileOverlay} from '/src/frontend/src/mobile/overlay.ts';
 for(const side of ['top','right','bottom','left'])document.documentElement.style.setProperty(`--lzc-safe-area-inset-${side}`,'0px');
 const tr=(key,values)=>translate('zh-CN',key,values);
 const el=renderShell(document.querySelector('#app'));
+el.terminalInputActionsSurface.innerHTML='<button type="button" class="icon-button terminal-input-action-button" aria-label="附件"><i data-lucide="paperclip" aria-hidden="true"></i></button>';
+el.terminalInputActionsSurface.hidden=false;
+syncInputActionDock(el);
 el.mobileShortcutClock.textContent='17:42';el.mobileShortcutClock.dataset.compact='true';
 el.emptyState.hidden=true;el.targetLabel.textContent='移动端测试 · dev';
 const terminalInput=document.createElement('textarea');terminalInput.id='qa-terminal-input';terminalInput.setAttribute('aria-label','Test terminal input');terminalInput.style.cssText='position:absolute;left:24px;top:60px;width:calc(100% - 48px);height:100px;background:var(--surface);color:var(--text);border:1px solid var(--line);font:16px var(--font-mono)';el.terminalStage.append(terminalInput);

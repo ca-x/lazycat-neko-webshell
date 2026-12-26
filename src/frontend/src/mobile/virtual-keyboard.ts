@@ -39,9 +39,7 @@ const TYPING_ROWS: readonly (readonly VirtualKey[])[] = [
   [
     shortcut("ctrl", "Ctrl"), shortcut("alt", "Alt"), shortcut("tab", "Tab"),
     { ...printable(" ", "Space"), label: "Space", size: "space" },
-    shortcut("enter", "↵", "Enter", true),
-    shortcut("left", "←", "Left arrow", true), shortcut("up", "↑", "Up arrow", true),
-    shortcut("down", "↓", "Down arrow", true), shortcut("right", "→", "Right arrow", true),
+    { ...shortcut("enter", "Enter"), size: "wide" },
   ],
 ];
 
@@ -52,7 +50,9 @@ function renderKey(key: VirtualKey): string {
   const modifier = key.shortcut === "ctrl" || key.shortcut === "alt" || key.shortcut === "shift"
     ? ` data-mobile-modifier="${key.shortcut}" aria-pressed="false"`
     : "";
-  return `<button type="button" class="mobile-virtual-key" ${route} aria-label="${escapeAttr(key.name)}"${modifier}${key.repeat ? ' data-mobile-repeat="true"' : ""}${key.size ? ` data-mobile-virtual-size="${key.size}"` : ""}>${escapeHtml(key.label)}</button>`;
+  const icon = key.shortcut === "backspace" ? "delete" : key.shortcut === "enter" ? "corner-down-left" : undefined;
+  const content = icon ? `<i data-lucide="${icon}" aria-hidden="true"></i>` : escapeHtml(key.label);
+  return `<button type="button" class="mobile-virtual-key" ${route} aria-label="${escapeAttr(key.name)}"${modifier}${key.repeat ? ' data-mobile-repeat="true"' : ""}${key.size ? ` data-mobile-virtual-size="${key.size}"` : ""}>${content}</button>`;
 }
 
 export function renderMobileTypingKeyboard(): string {

@@ -1,4 +1,5 @@
 import { createMobileKeyGestureController } from "./key-gesture-controller";
+import { updateIcons } from "../ui-icons";
 import type { MessageKey } from "../i18n";
 import {
   mobileActionEventPhase,
@@ -184,6 +185,7 @@ export function createMobileKeyboardController(options: MobileKeyboardController
     if (renderedContext && !sameContext) refreshUsage();
     const currentPage = activePage();
     controls.innerHTML = `${renderMobileKeyboardPanels(input.layout, currentPage, input.tr)}${renderMobileTypingKeyboard()}<div class="mobile-keyboard-panel" data-mobile-panel="phrases" hidden></div>`;
+    updateIcons(controls);
     updateShortcutState();
     const mainPanel = controls.querySelector<HTMLElement>("[data-mobile-panel='main']");
     if (mainPanel && renderedContext) {

@@ -14,9 +14,11 @@ test("optional ABC page supplies QWERTY without a second function keyboard", () 
     assert.ok(html.includes(`data-mobile-shortcut="${value}"`));
     assert.notEqual(encodeMobileShortcutKeyInput(value), undefined);
   }
-  for (const control of ["shift", "ctrl", "alt", "tab", "enter", "backspace", "left", "up", "down", "right"]) {
+  for (const control of ["shift", "ctrl", "alt", "tab", "enter", "backspace"]) {
     assert.ok(html.includes(`data-mobile-shortcut="${control}"`));
   }
+  assert.doesNotMatch(html, /data-mobile-shortcut="(?:left|up|down|right)"/, "the fixed row owns the arrows");
+  assert.match(html, /data-mobile-shortcut="enter"[^>]+data-mobile-virtual-size="wide"/);
   assert.match(html, /data-mobile-shortcut=" " aria-label="Space"/);
   assert.doesNotMatch(html, /data-mobile-panel="function"|data-mobile-shortcut="f12"/);
 });

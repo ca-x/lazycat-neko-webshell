@@ -2,6 +2,18 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { renderMobileKeyboardView } from "./keyboard-view.ts";
 
+test("only arrows and backspace repeat in the quick editing row", () => {
+  const html = renderMobileKeyboardView();
+  const toolbar = html.slice(0, html.indexOf('class="mobile-expanded-keyboard"'));
+  for (const key of ["left", "up", "down", "right", "backspace", "enter"]) {
+    const buttons = toolbar.match(new RegExp(`<button[^>]*data-mobile-shortcut="${key}"[^>]*>`, "g"));
+    assert.equal(buttons?.length, 1, key);
+    assert.match(buttons[0], /aria-label="[^"]+"/);
+    assert.equal(buttons[0].includes('data-mobile-repeat="true"'), key !== "enter", key);
+  }
+  assert.doesNotMatch(html, /<button[^>]*data-mobile-shortcut="enter"[^>]*data-mobile-repeat/);
+});
+
 test("keeps terminal keys ahead of two persistent keyboard controls", () => {
   const html = renderMobileKeyboardView();
   const toolbar = html.slice(html.indexOf('class="mobile-keyboard-toolbar"'), html.indexOf('class="mobile-expanded-keyboard"'));

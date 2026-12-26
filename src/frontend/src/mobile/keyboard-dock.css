@@ -1,12 +1,13 @@
 body.mobile-controls-enabled {
-  --mobile-shortcuts-height: 64px;
+  --mobile-toolbar-height: 99px;
+  --mobile-shortcuts-height: calc(var(--mobile-toolbar-height) + 13px);
 }
 
 body.mobile-controls-enabled.mobile-keyboard-expanded {
-  --mobile-shortcuts-height: clamp(190px, calc(var(--app-viewport-height) - 160px), var(--mobile-keyboard-max-height, 350px));
+  --mobile-shortcuts-height: clamp(226px, calc(var(--app-viewport-height) - 160px), calc(var(--mobile-toolbar-height) + var(--mobile-panel-height, 300px)));
 }
 
-body:has(.mobile-shortcuts[data-active-page="typing"]) { --mobile-keyboard-max-height: 410px; }
+body:has(.mobile-shortcuts[data-active-page="typing"]) { --mobile-panel-height: 360px; }
 
 body.mobile-controls-enabled.mobile-composer-open {
   --mobile-shortcuts-height: var(--mobile-composer-reserved-height, 202px);
@@ -22,7 +23,7 @@ body.mobile-controls-enabled .webshell[data-tab-layout="vertical"] .mobile-short
 body.mobile-controls-enabled .webshell[data-tab-layout="vertical"].has-named-tabs .mobile-shortcuts {
   left: var(--app-viewport-offset-left);
   display: grid;
-  grid-template-rows: 50px minmax(0, 1fr);
+  grid-template-rows: var(--mobile-toolbar-height) minmax(0, 1fr);
   gap: 6px;
   width: var(--app-viewport-width);
   padding: 6px max(6px, var(--lzc-safe-area-inset-right))
@@ -32,7 +33,7 @@ body.mobile-controls-enabled .webshell[data-tab-layout="vertical"].has-named-tab
 }
 
 body.mobile-controls-enabled .mobile-shortcuts[data-expanded="false"] {
-  grid-template-rows: 50px;
+  grid-template-rows: var(--mobile-toolbar-height);
 }
 
 body.mobile-controls-enabled .webshell[data-tab-layout="vertical"] .mobile-shortcuts {
@@ -63,13 +64,13 @@ body.mobile-controls-enabled #webshell:is(.settings-open, .plugins-open) .mobile
 
 .mobile-keyboard-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
+  gap: 5px;
   min-width: 0;
-  min-height: 50px;
-  padding: 3px;
+  padding: 2px;
   border: 1px solid var(--line-soft);
-  border-radius: 19px;
+  border-radius: 14px;
   background: var(--surface-raised);
 }
 
@@ -108,21 +109,38 @@ body.mobile-controls-enabled .mobile-expanded-keyboard {
 }
 
 .mobile-keyboard-quick-keys {
-  container-type: inline-size;
-  scroll-snap-type: x proximity;
   display: flex;
   align-items: center;
-  flex: 1 1 auto;
   gap: 5px;
   min-width: 0;
   height: 44px;
+}
+
+.mobile-keyboard-aux-keys {
+  container-type: inline-size;
+  scroll-snap-type: x proximity;
+  flex: 1 1 0;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
   touch-action: pan-x;
+  overscroll-behavior-x: contain;
 }
 
-.mobile-keyboard-quick-keys::-webkit-scrollbar { display: none; }
+.mobile-keyboard-aux-keys::-webkit-scrollbar { display: none; }
+
+/* Keep cursor movement, editing and Return out of the scrolling strip. */
+.mobile-keyboard-edit-keys {
+  order: 1;
+  flex: 0 0 100%;
+  touch-action: manipulation;
+}
+
+@media (min-width: 620px) {
+  body.mobile-controls-enabled { --mobile-toolbar-height: 50px; }
+  .mobile-keyboard-toolbar { flex-wrap: nowrap; }
+  .mobile-keyboard-edit-keys { order: 0; flex-basis: max(294px, 48%); }
+}
 
 .mobile-keyboard-toolbar-actions {
   display: flex;
@@ -148,16 +166,24 @@ body.mobile-controls-enabled .mobile-expanded-keyboard {
   white-space: nowrap;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
-.mobile-keyboard-quick-keys button { scroll-snap-align: start; }
-.mobile-keyboard-quick-keys button[data-mobile-key-width="lg"] { min-width: 74px; }
 .mobile-keyboard-toolbar-actions button { width: 44px; min-width: 44px; padding: 0; }
-.mobile-keyboard-quick-keys button.mobile-quick-key[data-mobile-shortcut] {
+.mobile-keyboard-aux-keys button {
+  scroll-snap-align: start;
   flex-basis: var(--quick-key-width, 44px);
-  min-width: 44px;
   padding: 0;
-  font-size: 13px;
+}
+.mobile-keyboard-aux-keys button[data-mobile-shortcut] { font-size: 13px; }
+.mobile-keyboard-edit-keys button { flex: 1 1 0; padding: 0; }
+.mobile-keyboard-edit-keys button[data-mobile-shortcut="backspace"] { margin-left: 5px; }
+.mobile-keyboard-edit-keys svg { width: 21px; height: 21px; }
+.mobile-keyboard-edit-keys button[data-mobile-shortcut="enter"],
+.mobile-virtual-key[data-mobile-shortcut="enter"] {
+  color: var(--accent-fg);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-border);
 }
 
 /* Fit whole keys between the safe area and the fixed toolbar actions. */
@@ -179,6 +205,11 @@ body.mobile-controls-enabled .mobile-expanded-keyboard {
 .mobile-keyboard-quick-keys button:active,
 .mobile-keyboard-toolbar-actions button:active,
 .mobile-virtual-key:active { background: var(--accent-soft); }
+
+.mobile-keyboard-edit-keys button[data-mobile-shortcut]:active,
+.mobile-virtual-key[data-mobile-shortcut]:active {
+  background: color-mix(in srgb, var(--accent) 32%, var(--surface-2));
+}
 
 .mobile-shortcuts :is(button, [role="button"]):focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -235,6 +266,7 @@ body.mobile-controls-enabled .mobile-expanded-keyboard {
 
 .mobile-virtual-key[data-mobile-virtual-size="wide"] { flex-grow: 2; }
 .mobile-virtual-key[data-mobile-virtual-size="space"] { flex-grow: 3; }
+.mobile-virtual-key svg { width: 18px; height: 18px; vertical-align: middle; }
 .mobile-virtual-keyboard-row[data-mobile-virtual-row="2"] .mobile-virtual-key,
 .mobile-virtual-keyboard-row[data-mobile-virtual-row="3"] .mobile-virtual-key,
 .mobile-virtual-keyboard-row[data-mobile-virtual-row="4"] .mobile-virtual-key,
@@ -250,12 +282,20 @@ body.mobile-controls-enabled .mobile-expanded-keyboard {
 .mobile-expanded-keyboard .mobile-keyboard-pages {
   flex: 0 0 44px;
   min-height: 44px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  container-type: inline-size;
 }
 
-.mobile-expanded-keyboard .mobile-keyboard-page-tabs { flex: 1 1 auto; gap: 4px; }
-.mobile-expanded-keyboard .mobile-keyboard-page-tabs button { color: var(--text); min-width: 44px; padding: 0 8px; font: 500 12px/1 var(--font-sans); }
+.mobile-expanded-keyboard .mobile-keyboard-page-tabs { flex: 1 0 auto; gap: 4px; overflow: visible; scroll-snap-align: start; }
+.mobile-expanded-keyboard .mobile-keyboard-page-tabs button { color: var(--text); min-width: 44px; padding: 0 4px; font: 500 12px/1 var(--font-sans); }
 .mobile-expanded-keyboard .mobile-keyboard-page-tabs button.active { border-color: var(--accent-border); background: var(--accent-soft); color: var(--accent-fg); }
-.mobile-expanded-keyboard .mobile-shortcut-clock { flex: 0 0 auto; }
+.mobile-expanded-keyboard .mobile-shortcut-clock { flex: 0 0 auto; scroll-snap-align: end; }
+
+/* On small phones scroll to the clock instead of hiding the last page behind it. */
+@container (width < 374px) {
+  .mobile-expanded-keyboard .mobile-keyboard-page-tabs { flex-basis: 100%; justify-content: space-between; }
+}
 
 .mobile-expanded-keyboard .mobile-keyboard-controls {
   flex: 1 1 auto;
@@ -305,16 +345,10 @@ body.mobile-controls-enabled .mobile-expanded-keyboard {
   max-width: none;
 }
 
-@media (max-width: 360px) and (min-height: 500px) and (max-height: 650px) {
-  body.mobile-controls-enabled.mobile-keyboard-expanded {
-    --mobile-shortcuts-height: min(370px, calc(var(--app-viewport-height) - 160px));
-  }
-}
-
-@media (max-width: 360px) and (min-height: 550px) and (max-height: 650px) {
+@media (max-height: 620px) {
   .mobile-virtual-keyboard-panel { gap: 2px; }
-  .mobile-virtual-keyboard-row { flex-basis: 40px; }
-  .mobile-virtual-key { min-height: 40px; }
+  .mobile-virtual-keyboard-row { flex-basis: 38px; }
+  .mobile-virtual-key { min-height: 38px; }
 }
 
 @media (max-width: 360px) and (max-height: 650px), (max-height: 500px) {
@@ -337,6 +371,8 @@ body.mobile-controls-enabled .mobile-expanded-keyboard {
   body.mobile-controls-enabled .webshell[data-tab-layout="vertical"] .topbar {
     height: max(0px, calc(var(--app-viewport-height) - var(--mobile-shortcuts-height) - var(--lzc-safe-area-inset-bottom)));
     max-height: max(0px, calc(var(--app-viewport-height) - var(--mobile-shortcuts-height) - var(--lzc-safe-area-inset-bottom)));
+    /* The full-width dock already reserves the bottom safe area. */
+    padding-bottom: 4px;
     overflow: hidden;
   }
   body.mobile-controls-enabled .webshell[data-tab-layout="vertical"].has-named-tabs .topbar {
@@ -411,6 +447,6 @@ body.mobile-controls-enabled .mobile-expanded-keyboard {
 
 @media (max-height: 500px) {
   body.mobile-controls-enabled.mobile-keyboard-expanded {
-    --mobile-shortcuts-height: clamp(160px, calc(var(--app-viewport-height) - var(--lzc-safe-area-inset-bottom) - 146px), 300px);
+    --mobile-shortcuts-height: clamp(calc(var(--mobile-toolbar-height) + 117px), calc(var(--app-viewport-height) - var(--lzc-safe-area-inset-bottom) - 146px), 300px);
   }
 }

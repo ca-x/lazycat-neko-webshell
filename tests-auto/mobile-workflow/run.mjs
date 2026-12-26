@@ -4,6 +4,7 @@ import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {createServer} from 'vite';
 import {createBrowserDriver,uniqueBrowserSession} from '../browser-driver.mjs';
+import {checkEditingKeys} from './editing-keys.mjs';
 const root=fileURLToPath(new URL('../../',import.meta.url));
 export async function runMobileWorkflowScenario(){
  const artifacts=path.join(root,'tests-auto/artifacts/mobile-workflow');await mkdir(artifacts,{recursive:true});
@@ -25,6 +26,7 @@ export async function runMobileWorkflowScenario(){
  try{
   await server.listen();await browser.open(`http://127.0.0.1:${server.httpServer.address().port}/tests-auto/mobile-workflow/fixture.html`);
   await browser.command(['set','viewport','390','844']);await wait('window.qa?.ready');
+  await checkEditingKeys(browser, touch);
   await evaluate(`(async()=>{const {mountStrip}=await import('/tests-auto/mobile-workflow/tab-strip-fixture.ts');window.stripFixture=mountStrip()})()`);
   await browser.command(['set','viewport','1280','812']);
   await evaluate('stripFixture.render("horizontal",false,true,false,false)');

@@ -36,6 +36,13 @@ test("normalizes mobile keyboard layouts through the shortcut and action allowli
   assert.equal(main?.keys[1]?.repeat, false);
 });
 
+test("saved layouts cannot auto-repeat Return while a finger rests on it", () => {
+  const layout = normalizeMobileKeyboardLayout({ pages: [{ id: "main", keys: [
+    { id: "send", kind: "shortcut", value: "enter", label: "Enter", repeat: true },
+  ] }] });
+  assert.equal(layout.pages.find((page) => page.id === "main").keys[0].repeat, false);
+});
+
 test("decodes documented terminal escape notation", () => {
   assert.equal(decodeMobileKeyboardText("\\x1b[A\\r"), "\x1b[A\r");
   assert.equal(decodeMobileKeyboardText("\\e[Z"), "\x1b[Z");

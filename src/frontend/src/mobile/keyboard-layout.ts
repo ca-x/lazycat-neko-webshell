@@ -40,7 +40,7 @@ export const MOBILE_KEYBOARD_ACTIONS = [
 const ACTIONS = new Set<string>(MOBILE_KEYBOARD_ACTIONS);
 const CHORDS = new Set<string>(MOBILE_KEYBOARD_CHORDS);
 const SAFE_REPEAT = new Set([
-  "left", "right", "up", "down", "home", "end", "pageUp", "pageDown", "delete", "backspace", "enter",
+  "left", "right", "up", "down", "home", "end", "pageUp", "pageDown", "delete", "backspace",
 ]);
 const NAMED_SHORTCUTS = new Set([
   "ctrl", "alt", "shift", "left", "right", "up", "down", "tab", "enter", "escape", "home", "end",

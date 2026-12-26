@@ -7,10 +7,8 @@ export function renderMobileKeyboardView(): string {
   const layout = mobileKeyboardPresetLayout("default");
   return `
       <div class="mobile-shortcuts" id="mobileShortcuts" role="region" aria-label="Terminal shortcuts" data-i18n-aria="menu.mobileShortcuts" data-active-page="main" data-expanded="false">
-        <div class="mobile-keyboard-toolbar">
-          <div class="mobile-keyboard-quick-keys" role="toolbar" aria-label="Quick terminal keys" data-i18n-aria="label.mobileQuickKeys">
-            ${renderMobileQuickBar()}
-          </div>
+        <div class="mobile-keyboard-toolbar" role="group" aria-label="Quick terminal keys" data-i18n-aria="label.mobileQuickKeys">
+          ${renderMobileQuickBar()}
           <div class="mobile-keyboard-toolbar-actions">
             <button type="button" class="mobile-system-keyboard-toggle" data-mobile-action="toggle-system-keyboard" aria-pressed="false" aria-label="Toggle system keyboard" title="Toggle system keyboard" data-i18n-aria="action.toggleSystemKeyboard" data-i18n-title="action.toggleSystemKeyboard"><i class="mobile-keyboard-hidden-icon" data-lucide="keyboard"></i><i class="mobile-keyboard-visible-icon" data-lucide="keyboard-off"></i></button>
             <button type="button" class="mobile-expand-keyboard-toggle" data-mobile-action="toggle-expanded-keyboard" aria-expanded="false" aria-controls="mobileExpandedKeyboard" aria-label="Expand keyboard" title="Expand keyboard" data-i18n-aria="action.expandMobileKeyboard" data-i18n-title="action.expandMobileKeyboard"><i class="mobile-keyboard-expand-icon" data-lucide="chevron-up" aria-hidden="true"></i><i class="mobile-keyboard-collapse-icon" data-lucide="chevron-down" aria-hidden="true"></i></button>

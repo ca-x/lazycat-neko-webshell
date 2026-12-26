@@ -105,7 +105,9 @@ Herdr's Jump to list shows an attention button only for current pending actions,
 
 ## Mobile Use
 
-The bottom toolbar keeps the arrow keys and Ctrl+C/V/Z within reach and scrolls horizontally. Tap the arrow to expand the touch keyboard, then switch among typing, function keys, and your existing editable shortcut pages. You can also swipe between the typing and function pages. The keyboard icon opens the system IME; the draft icon opens a separate input dock for Chinese or multiline text, with Insert and Send + Enter actions. On tablets, the dock spans the terminal area and leaves a vertical tab rail accessible; its keys stay centered at a comfortable width.
+Use ↑ / ↓ to recall a shell command, ← / → to move the cursor, Backspace to edit, and Enter to run it. All six keys stay visible without scrolling, expanding the panel, or opening the system keyboard. Hold an arrow or Backspace to repeat, and slide away to stop. Holding Enter sends it only once, on release.
+
+Swipe the Esc, Tab, and Ctrl strip for more shortcuts. Tap the chevron to expand the touch keyboard, then choose Keys, Nav, Fn, Symbols, ABC, or Tools. The keyboard icon opens the system IME. Tools includes the draft composer and secret files. On tablets, the dock spans the terminal area and leaves a vertical tab rail accessible; its keys stay centered at a comfortable width.
 
 Under Settings → Mobile → Shortcut layout, you can enable the Agent dynamic keyboard (off by default). When the focused terminal runs Claude Code, Codex CLI, OpenCode, or Pi, the main page shows the Agent's send, control, mode, session, and editing shortcuts; OpenCode follows v2 defaults. Swipe sideways within a category to reach more keys, or vertically to reach another category. Keys move forward within their category based on use on this device, when you return to the main page or the view redraws. Usage counts stay in local browser storage. Native WebShell and Herdr use the same view. Turning the option off or losing a reliable Agent identity restores the saved layout. Bindings follow Agent defaults and may vary with the Agent version or custom configuration.
 
@@ -117,7 +119,7 @@ The expanded shortcut page still has customizable categories:
 - `Fn` has F1-F12.
 - `Sym` has common shell symbols.
 
-You can scroll to Ctrl in the bottom bar, then press a letter on the system keyboard to enter combinations such as Ctrl+C, Ctrl+A, or Ctrl+E. You can also tap Ctrl on the expanded Shortcuts page before switching to the system keyboard. Double tap the terminal to open the system keyboard. Swipe left or right to switch tabs.
+You can tap Ctrl in the bottom bar, then press a letter on the system keyboard to enter combinations such as Ctrl+C, Ctrl+A, or Ctrl+E. You can also tap Ctrl on the expanded Shortcuts page before switching to the system keyboard. Double tap the terminal to open the system keyboard. Swipe left or right to switch tabs.
 
 In settings, hold any mobile shortcut card to drag it into a new position. Drag near the list edge to keep scrolling, or use another finger to scroll while holding the card.
 
@@ -213,9 +215,9 @@ The final files should look like `/lzcapp/var/sounds/noise/white-noise.wav`. Sup
 
 ## Mobile input and navigation
 
-The edit icon opens a multiline draft composer. Drafts stay in page memory per terminal, including the actual Herdr pane, and survive closing the composer until the page reloads. Enter edits a new line; Insert adds no extra Enter, while Send + Enter explicitly submits. Failed sends retain the draft, and reopening a pending send cannot submit it twice. Multiline Insert is refused with an explanation for native terminals without bracketed paste, and for Herdr panes whose inner paste mode cannot be verified.
+The Tools page opens a multiline draft composer. Drafts stay in page memory per terminal, including the actual Herdr pane, and survive closing the composer until the page reloads. Enter edits a new line; Insert adds no extra Enter, while Send + Enter explicitly submits. Failed sends retain the draft, and reopening a pending send cannot submit it twice. Multiline Insert is refused with an explanation for native terminals without bracketed paste, and for Herdr panes whose inner paste mode cannot be verified.
 
-The collapsed bar always offers arrow keys and Ctrl+C/V/Z. It scrolls horizontally when needed; holding an arrow repeats it, while swiping does not send the key under your finger. The expanded Shortcuts page retains editable Main, Actions, Navigation, Function, and Symbols categories. Navigation includes Home, End, page, and delete keys.
+The collapsed bar keeps all four arrows, Backspace, and Enter fixed. Swipe the separate shortcut strip to reach Ctrl+C/V/Z without sending the key under your finger. The expanded keyboard has customizable Keys, Tools, Nav, Fn, and Symbols pages. Nav includes Home, End, page, and delete keys.
 
 The phrases icon opens a searchable Recent / All phrases / Keys panel, using existing quick phrases and their explicit Send Enter setting. The operations page also provides a session overview with pane counts, connection state and the current selection.
 
