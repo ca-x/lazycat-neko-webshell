@@ -1,24 +1,31 @@
-//! Read-only view of a server-owned terminal. No local PTY or reply path.
+//! Local system shells and separately owned read-only remote observers.
+mod assets;
+mod local;
 
 #[cfg(target_os = "linux")]
 pub mod handoff;
 mod observer;
+mod session;
 
 use nsh_core::prelude::*;
 use observer::{Grid, Observer};
+use session::Screen;
+pub use session::{Subscription, Update};
 use std::{cell::RefCell, rc::Rc};
 
-/// Only the observer is available to the app, not Ghostty's local terminal or PTY.
+/// Never export an arbitrary command runner, the raw VT, or any network API.
 #[native_module("neko-terminal-native")]
 fn native(registry: &mut Registry) {
     registry.register::<SharedScreen>();
+    registry.register::<local::LocalTerminal>();
+    assets::register(registry);
 }
 
 /// An individual mounted screen. All state, including any partial UTF-8 or
 /// escape sequence, is discarded when its stream is replaced.
 #[derive(Clone)]
 pub struct SharedScreenApi {
-    vt: Rc<RefCell<Option<Observer>>>,
+    screen: Rc<RefCell<Screen>>,
     revision: Signal<u64>,
 }
 
@@ -26,15 +33,40 @@ impl SharedScreenApi {
     fn invalidate(&self) {
         self.revision.update(|rev| *rev = rev.wrapping_add(1));
     }
+
+    // Rust-only. Never let a TSX prop, URL or PTY byte assert authorization.
+    pub fn subscribe(&self, stream: u64) -> Option<Subscription> {
+        let token = self.screen.borrow_mut().subscribe(stream);
+        self.invalidate();
+        token
+    }
+
+    pub fn receive(&self, token: &Subscription, record: &[u8]) -> Update {
+        let update = self.screen.borrow_mut().receive(token, record, dark());
+        if update != Update::Stale {
+            self.invalidate();
+        }
+        update
+    }
+
+    pub fn disconnect(&self, token: &Subscription) {
+        if self.screen.borrow_mut().disconnect(token) {
+            self.invalidate();
+        }
+    }
 }
 
 #[methods]
 impl SharedScreenApi {
-    /// Begin a new stream at its authoritative grid. Invalid layouts clear the view.
+    /// Begin the bundled preview, never a remote stream.
     pub fn begin(&self, cols: u16, rows: u16) -> bool {
         let grid = Grid::new(cols, rows);
-        self.vt
-            .replace(grid.map(|grid| Observer::new(grid, dark())));
+        let mut state = self.screen.borrow_mut();
+        let Some(slot) = state.preview() else {
+            return false;
+        };
+        *slot = grid.map(|grid| Observer::new(grid, dark()));
+        drop(state);
         self.invalidate();
         grid.is_some()
     }
@@ -45,8 +77,8 @@ impl SharedScreenApi {
             self.clear();
             return false;
         };
-        let mut state = self.vt.borrow_mut();
-        let Some(vt) = state.as_mut() else {
+        let mut state = self.screen.borrow_mut();
+        let Some(Some(vt)) = state.preview() else {
             return false;
         };
         vt.apply_layout(grid);
@@ -57,15 +89,17 @@ impl SharedScreenApi {
 
     /// Observe raw PTY bytes, replay or live, without any response channel.
     pub fn observe(&self, bytes: Vec<u8>) {
-        if let Some(vt) = self.vt.borrow_mut().as_mut() {
+        if let Some(Some(vt)) = self.screen.borrow_mut().preview() {
             vt.observe(&bytes);
         }
         self.invalidate();
     }
 
-    /// Forget the screen and scrollback on disconnect or revocation.
+    /// Clear a local preview. Remote teardown requires the correct subscription.
     pub fn clear(&self) {
-        self.vt.replace(None);
+        if let Some(slot) = self.screen.borrow_mut().preview() {
+            *slot = None;
+        }
         self.invalidate();
     }
 }
@@ -74,7 +108,7 @@ impl SharedScreenApi {
 #[component(methods = SharedScreenApi)]
 pub fn SharedScreen(_props: (), cx: Scope<NoEvent>) -> impl IntoElement {
     let api = SharedScreenApi {
-        vt: Rc::default(),
+        screen: Rc::default(),
         revision: signal(0),
     };
     cx.methods(api.clone());
@@ -82,10 +116,10 @@ pub fn SharedScreen(_props: (), cx: Scope<NoEvent>) -> impl IntoElement {
     canvas(move || {
         let _ = api.revision.get();
         let (width, height) = size.get();
-        let mut state = api.vt.borrow_mut();
+        let mut state = api.screen.borrow_mut();
         if width > 0.0
             && height > 0.0
-            && let Some(vt) = state.as_mut()
+            && let Some(vt) = state.vt()
         {
             return vt.paint(width, height, dark());
         }
@@ -103,11 +137,12 @@ pub fn SharedScreen(_props: (), cx: Scope<NoEvent>) -> impl IntoElement {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn exports_only_the_read_only_screen() {
+    fn exports_separate_views_without_script_or_shell_apis() {
         let reg = super::registry();
         assert_eq!(reg.specifier(), Some("neko-terminal-native"));
-        assert_eq!(reg.specs().len(), 1);
-        assert_eq!(reg.specs()[0].export, "SharedScreen");
+        assert_eq!(reg.specs().len(), 2);
+        assert_eq!(reg.specs()[0].export, "LocalTerminal");
+        assert_eq!(reg.specs()[1].export, "SharedScreen");
         assert!(reg.module_specs().is_empty());
         assert!(reg.class_specs().is_empty());
     }

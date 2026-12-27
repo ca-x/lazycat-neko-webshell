@@ -1,0 +1,51 @@
+name: Verify Neko native Android ARM64
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      RUSTUP_TOOLCHAIN: '1.100.1'
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      # Keep remoted/Cargo.toml and its workspace members for path dependencies.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select hosted Android SDK, NDK and JDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/aapt2"
+          ndk="$ANDROID_HOME/ndk/27.3.13750724"
+          test -x "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+          cat "$ndk/source.properties"
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+
+      - name: Prepare pinned ARM64 Rust, Zig and NSH tools
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target aarch64-linux-android --no-self-update
+          curl --fail --location --retry 3 -o zig.tar.xz https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz
+          echo '3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a  zig.tar.xz' | sha256sum -c -
+          tar -xJf zig.tar.xz
+          echo "$RUNNER_TEMP/zig-x86_64-linux-0.17.1" >> "$GITHUB_PATH"
+          curl --fail --location --retry 3 -o nsh.tar.gz https://github.com/longbridge/nsh/releases/download/v0.10.1/nsh-linux-x86_64.tar.gz
+          echo '2db39dbf996459f477d34d7ab95e730ec4af1902965fd0b6cb9ea34bc1a18ed6  nsh.tar.gz' | sha256sum -c -
+          tar -xzf nsh.tar.gz nsh/bin/nsh
+          echo "$RUNNER_TEMP/nsh/bin" >> "$GITHUB_PATH"
+
+      - name: Build and inspect temporary debug-key APK (no upload)
+        run: bash remoted/native/tools/android/verify.sh

@@ -2,9 +2,9 @@
 
 > 2026-12-27：已确认按六个阶段推进。本地验收、真机验收和发布分开记录。
 
-**Goal:** 用户在鸣台点击已入网的 LightOS 节点，在新版小橘中安全地访问同一个已授权 PTY，不配置 API Key 或小橘中继。
+**Goal:** 桌面小橘独立运行本机终端；可选地，通过鸣台发现已入网 LightOS 的控制入口，在小橘中安全地访问同一个已授权 PTY，不配置 API Key 或小橘中继。
 
-**Architecture:** 鸣枢负责入网和短期服务发现，鸣台负责本机组网、入口判定及应用唤起。小橘插件负责共享、配对和会话授权；新客户端复用系统隧道，直连插件，不持有鸣台管理会话。
+**Architecture:** 本机标签不依赖网络或其他客户端。鸣枢负责入网和短期服务发现，鸣台协议只负责 LightOS 入口判定及目标提示。小橘插件负责共享、配对和会话授权；新客户端的远程工作区复用系统隧道，直连插件，不持有鸣台管理会话。
 
 **Tech Stack:** Rust / Axum / SeaORM、鸣枢 React + Kumo、minghub-sdk、ming-cli、NSH TSX + nsh-ui + nsh-icon、nsh-ghostty。
 
@@ -61,16 +61,27 @@
 - [x] [鸣枢 0.3.68](https://github.com/ca-x/minghub-web/releases/tag/v0.3.68)（`06d8fb7`）与 [SDK 0.2.3](https://crates.io/crates/minghub-sdk/0.2.3)（`d0b685c`）：`start_neko_terminal` 需单独 Web 审批 `neko-terminal/v1`，不能用普通入网或 API Key 设备代替。发布、续期和撤下绑定本设备，租期 24 秒。只在已批准、在线、运行中、绑定有效的 TUN 节点上返回 `neko_terminal`，不含 selector、会话或凭据。默认节点列表及 `include=detail` 两种响应均已验证，含过期和撤权再批准不复活旧租约。
 - [x] 使用正式 Linux amd64 包及临时 SQLite 验证鸣枢 `0.3.67 → 0.3.68 → 重启`，账户、网络、设备与数据库完整性通过。核对正式附件、镜像双架构和版本，不涉及生产环境升级。
 - [x] 独立发布模块 `publication.rs` 已由开发探针直接编译，检查设备、虚拟 IP、唯一 UP TUN、`SO_BINDTODEVICE` 和目标快照一致性。未绑定 TUN 或显式网段不匹配时拒绝发布；切换同名不同部署的目标时拒绝旧入口、关监听并撤下租约。身份来自夹具，**未接入插件目录或主站授权**，收到连接也没有 Shell 权限。双节点探针 4 项单测和联测通过，两种探针均通过 Clippy `-D warnings`。
+- [x] 独立双 TUN 探针复用设备身份和 Noise IK，绑定发布设备及当前租约。内存中预先批准的两端可互发 probe/ack，未批准密钥、错误设备、上一轮租约均被拒绝。协议 crate 16 项测试通过。这不是首次配对或真实终端转发。
 - [ ] 按插件契约接入开关、Web 入网、目标选择、配对审批、会话范围、权限降级、撤销与断开。仅在服务监听且有明确共享目标后发布能力；停用主动撤下，进程异常依靠到期回收。未批准的控制端只能走配对。
 - [ ] 复用已有端到端身份校验、设备授权和真实 Agent 会话。按完整 selector、session 和 pane 附着，不新建替代 PTY，输入同时检查操作权限、控制租约和连接代次。核验切网、撤权、权限降级和断开时丢弃未发输入。
 - [x] 本地回归：Neko `npm run plugins:check && npm test && cargo test --locked`，前端 776、发布检查 8、Rust 705 通过，Rust 15 忽略。独立发布模块由上面的探针覆盖，不计入主站测试。SDK 12 单测、4 文档测试和 Clippy 通过；Hub 工作区 94 通过、9 忽略（其中 `-p minghub` 68 通过、3 忽略），另运行普通和专用入网的两项隔离探针；Hub Web 34 项测试及构建通过。
 
-## 4. 新版小橘原生客户端：先跑通一条真实会话
+## 4. 新版小橘原生客户端：独立本机终端与可选远程会话分开验收
 
 **文件**：Neko `remoted/native/{nsh.json,App.tsx,src/ui/,src/session/,src/links.ts,App.test.tsx}`、`remoted/native/ext/`、`remoted/protocol/`。旧 `remoted/client/` 在验收前不替换。
 
-- [x] 只读回放页 `nsh check && nsh test && nsh build` 通过（11 Rust，含 5 项交接测试，另有 2 项 TSX）。Linux GTK host 在 Xvfb 下验证中文、340px 窄窗、备用屏切回及 Tab/Enter，明暗主题仅无头验证。当前是固定样本，未连 PTY、未注册 Scheme，不是安装包。
+### 4A. 桌面独立终端（默认）
+
+- [x] 正常启动无需鸣台、LightOS、网络或配对，使用本机系统 Shell，每个标签独立 PTY 和 Ghostty VT。Rust 测试覆盖双 Shell、窗口调整、字节流、真实退出码、关闭回收、启动失败。
+- [x] Linux GTK + Xvfb [交互验收](../../../remoted/native/tools/linux/smoke.py)：独立 Shell PID 与目录、标签和侧栏焦点、后台 DSR、剪贴板、Ctrl+C、窗口及字号调整、切换外观与配色、窄窗设置、退出与回收。退出确认中按关闭/新建/切换快捷键再取消，原 Shell 仍可输入。`nsh check/test/build` 通过，18 Rust + 12 TSX。设置恢复用 NSH 存储夹具验证。
+- [x] 新增 [Windows x64](../../../remoted/native/WINDOWS.md) 和 [Android ARM64](../../../remoted/native/ANDROID.md) 非发布验证。Linux 交叉构建已分别验过 GUI PE/ZIP 和临时 debug 签名 APK；新增共享配色目录后需重跑完整验包。不代表设备上可操作。
+- [ ] 实机验收 Linux 中文输入法、滚动、Windows / macOS 图形交互。补齐原有本机 hc、Herdr、设置和快捷键，不做隐式后端替换。
+
+### 4B. 远程（按需启用，鸣台协议只发现 LightOS 控制入口）
+
+- [x] 只读回放页 `nsh check && nsh test && nsh build` 通过（11 Rust，含 5 项交接测试，另有 2 项 TSX）。Linux GTK host 在 Xvfb 下验证中文、340px 窄窗、备用屏切回及 Tab/Enter，明暗主题仅无头验证。回放仅作为独立夹具，不是应用入口。未注册 Scheme，不是安装包。
 - [x] Linux Rust `handoff.rs` 仅接收一次性 UUIDv4 对应的目标描述。核对同 UID、root 管理的鸣台可执行文件、协议字段、10 秒时限和本机唯一 `/24` TUN，返回不可信路由提示；未对 TSX 开放，不拨号。
+- [x] `screen.rs`、`session.rs` 和 `SharedScreenApi` 增加只读订阅，测试回放转实时、布局更新、代际隔离、撤权和无效帧清屏。TSX 预览不能改写被订阅的屏幕。尚未绑定真实共享 PTY。
 - [ ] 用 NSH 测试先固定未配对、只读、等待控制、可输入、断开和被撤销的界面状态。TSX 负责交互；Rust 处理平台协议、凭据、连接和 Ghostty 字节流。实现核对指纹、会话列表、附着、断线恢复。
 - [ ] 注册 `neoko-terminal` Scheme，单实例处理冷/热启动。建议桌面由鸣台提供同用户本地 IPC，`open/v1/<request-id>` 只索引短期、一次性的目标描述，不是控制票据。检查来源、有效期、当前网络和已配对身份，不能解析任意主机地址、命令或文件。
 - [ ] `nsh check && nsh test && nsh build`；实测安装包的冷启动、重复唤起、畸形/过期链接。验证只读不写入不改尺寸，中文 IME、滚动、缩放及明暗主题。单独记录无头与真机结果。

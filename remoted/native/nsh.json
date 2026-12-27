@@ -1,8 +1,16 @@
 {
   "name": "neko-terminal",
+  "localizedNames": {"zh-Hans": "小橘终端"},
   "id": "com.lazycat.neko.terminal",
   "version": "0.1.0",
   "build": 1,
+  "appearance": "system",
+  "theme": "../client/src/ui/theme.json",
+  "icon": "assets/neko.png",
+  "android": {
+    "targetSdk": 35,
+    "allowBackup": false
+  },
   "dependencies": {
     "neko-terminal-native": {"path": "ext/neko-terminal-native"},
     "nsh-ui": "=0.1.0",

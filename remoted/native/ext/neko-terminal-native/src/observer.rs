@@ -24,6 +24,19 @@ pub(super) struct Observer {
 }
 
 impl Observer {
+    #[cfg(test)]
+    pub(super) fn has_text(&mut self, cols: u16, rows: u16, marker: &str) -> bool {
+        let frame = self.engine.frame();
+        (frame.cols, frame.rows) == (cols, rows)
+            && frame.rows_data.iter().any(|row| {
+                row.runs
+                    .iter()
+                    .map(|run| run.text.as_str())
+                    .collect::<String>()
+                    .contains(marker)
+            })
+    }
+
     pub(super) fn new(grid: Grid, dark: bool) -> Self {
         // libghostty-vt 1.0.1 defaults to direct Kitty data only. Do not enable
         // file, temporary file or shared memory media for remote output.
@@ -69,6 +82,7 @@ impl Observer {
 // Fit the logical grid at up to 1:1. Never reflow a remote screen to fit a canvas.
 fn fit(frame: &TerminalFrame, width: f32, height: f32) -> PaintMetrics {
     let mut metrics = PaintMetrics {
+        font_family: crate::assets::FAMILY.to_owned(),
         width,
         height,
         ..Default::default()
