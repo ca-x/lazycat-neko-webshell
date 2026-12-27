@@ -7,7 +7,8 @@ fn test_shell() -> (Pty, Receiver<Output>) {
     #[cfg(windows)]
     let mut builder = {
         let mut cmd = CommandBuilder::new("cmd.exe");
-        cmd.args(["/D", "/Q"]);
+        cmd.arg("/D");
+        cmd.env("PROMPT", "NEKO$G");
         cmd
     };
     builder.cwd(std::env::temp_dir());
@@ -22,6 +23,40 @@ async fn receive(rx: &Receiver<Output>) -> Output {
         .await
         .expect("PTY worker stalled")
         .expect("missing final status")
+}
+
+// portable-pty opens ConPTY with PSEUDOCONSOLE_INHERIT_CURSOR. Conhost
+// can block startup (including ResizePseudoConsole) until the live terminal
+// answers its cursor-position request. Use the same VT as the desktop, not
+// a hard-coded response or a second responder in the PTY worker.
+#[cfg(windows)]
+async fn wait_for_prompt(pty: &Pty, rx: &Receiver<Output>) {
+    use nsh_ghostty::{GhosttyEngine, GhosttyEvent, TerminalTheme, TerminalThemeName};
+    let size = PtySize::default();
+    let theme = TerminalTheme::from_name(TerminalThemeName::CatppuccinMocha, true);
+    let mut vt = GhosttyEngine::new(size.cols, size.rows, 100, theme);
+    let mut received = 0;
+    loop {
+        let Output::Bytes(bytes) = receive(rx).await else {
+            panic!("cmd exited before its prompt");
+        };
+        received += bytes.len();
+        assert!(received < 128 * 1024, "no cmd prompt");
+        for event in vt.feed(&bytes) {
+            if let GhosttyEvent::PtyWrite(reply) = event {
+                assert!(pty.input(&reply));
+            }
+        }
+        if vt.frame().rows_data.iter().any(|row| {
+            row.runs
+                .iter()
+                .map(|run| run.text.as_str())
+                .collect::<String>()
+                .contains("NEKO>")
+        }) {
+            break;
+        }
+    }
 }
 
 async fn collect(rx: Receiver<Output>, expected: u32) -> Vec<u8> {
@@ -45,6 +80,10 @@ async fn two_independent_shells_resize_input_final_output_and_exit() {
     let (b, br) = test_shell();
     assert!(matches!(receive(&ar).await, Output::Started));
     assert!(matches!(receive(&br).await, Output::Started));
+    #[cfg(windows)]
+    {
+        tokio::join!(wait_for_prompt(&a, &ar), wait_for_prompt(&b, &br));
+    }
     assert!(a.resize(PtySize {
         cols: 113,
         rows: 27,
@@ -63,8 +102,8 @@ async fn two_independent_shells_resize_input_final_output_and_exit() {
     }
     #[cfg(windows)]
     {
-        assert!(a.input(b"echo alpha\r\nexit 7\r\n"));
-        assert!(b.input(b"echo bravo\r\nexit 9\r\n"));
+        assert!(a.input(b"echo alpha&exit 7\r"));
+        assert!(b.input(b"echo bravo&exit 9\r"));
     }
     let left = collect(ar, 7).await;
     let right = collect(br, 9).await;
