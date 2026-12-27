@@ -19,6 +19,8 @@ cp vendor/w1/0.3.0/LICENSE-MIT "${content_dir}/licenses/w1-0.3.0-LICENSE-MIT"
 cp vendor/wowtype-voice/LICENSE-APACHE "${content_dir}/licenses/wowtype-voice-LICENSE-APACHE"
 cp vendor/wowtype-voice/NOTICE.md "${content_dir}/licenses/wowtype-voice-NOTICE.md"
 cp vendor/wowtype-voice/ATTRIBUTION.txt "${content_dir}/licenses/wowtype-voice-ATTRIBUTION.txt"
+cp -R vendor/ming-cli "${content_dir}/licenses/"
+bash scripts/stage-ming-cli.sh "${NEKO_MING_CLI_ARCHIVE:-}" "$content_dir"
 
 npm ci
 npm run plugins:generate
@@ -125,8 +127,3 @@ fi
 
 cp "${provider_binary}" \
   "${content_dir}/lazycat-neko-webshell"
-
-# Explicit opt-in for a deployment with permission to bundle the official CLI.
-if [[ -n "${NEKO_MING_CLI_ARCHIVE:-}" ]]; then
-  bash scripts/stage-ming-cli.sh "$NEKO_MING_CLI_ARCHIVE" "$content_dir"
-fi

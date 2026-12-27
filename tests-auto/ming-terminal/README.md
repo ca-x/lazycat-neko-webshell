@@ -72,7 +72,7 @@ MING_ADAPTER=/absolute/path/to/plugin-neko-terminal-v2.0.1-linux-x64 ./handoff.s
 
 ## 构造本地 LPK 验收包
 
-发布端要运行可信的 `ming-cli`，查看端用鸣台桌面的网络，不额外运行 CLI。可在**本地**打包前从[鸣台 0.1.44 正式附件](https://github.com/ca-x/minghub-web/releases/tag/ming-v0.1.44)取得 `ming-cli-x86_64-unknown-linux-musl.tar.gz`，将环境变量 `NEKO_MING_CLI_ARCHIVE` 指向归档绝对路径，再运行原来的 LPK 构建。`scripts/stage-ming-cli.sh` 分别固定归档和 ELF 的 SHA-256，只写入 `content/ming-cli`。这与绿色版**桌面**需要的版本不同。默认公开工作流不再次分发 CLI，发布前应确认再分发条件和服务端实际可用的安装方式。
+LPK 构建默认下载[鸣台 0.1.44 正式附件](https://github.com/ca-x/minghub-web/releases/tag/ming-v0.1.44) `ming-cli-x86_64-unknown-linux-musl.tar.gz`，也可把 `NEKO_MING_CLI_ARCHIVE` 指向已下载的同一归档。`scripts/stage-ming-cli.sh` 分别校验归档和 ELF 的 SHA-256，任一不符即构建失败。程序放在 `content/ming-cli`，许可和对应源码获取说明位于 `content/licenses/ming-cli/`。查看端只使用鸣台桌面的网络，不额外运行 CLI。绿色版所需的**桌面**版本与内置 CLI 版本不同。
 
 运行时可以由部署者用 `NEKO_WEBSHELL_MING_CLI` 指定服务端的绝对路径，否则优先 `/lzcapp/pkg/content/ming-cli`，缺失时再检查 `/usr/local/bin/ming-cli`。文件及祖先目录只能属于 root 或服务用户，不可组写、全局可写或经过软链接；不查询 PATH。插件关闭时不启动子进程。**安装 CLI 不会授予创建 TUN 的权限**。
 

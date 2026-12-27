@@ -1,0 +1,10 @@
+The WebShell LPK bundles the unmodified, standalone ming-cli 0.1.44
+(x86_64-unknown-linux-musl) from the Ming project. The program is licensed
+under the GNU GPL v3. Its EasyTier core is licensed under the GNU LGPL v3.
+Both licenses are included here. These programs come without warranty.
+
+Official release: https://github.com/ca-x/minghub-web/releases/tag/ming-v0.1.44
+Licensing and corresponding source: https://ca-x.github.io/minghub-web/#license
+Request the corresponding source for ming-cli 0.1.44 from the publisher at
+https://github.com/ca-x/minghub-web/issues/new?title=Corresponding+source%3A+ming-cli+0.1.44
+The release's automatic source archives contain only the website.

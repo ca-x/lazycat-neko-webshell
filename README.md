@@ -40,7 +40,13 @@ Neko Webshell 是浏览器里的 WebShell 工作台。它默认面向 LazyCat / 
 
 Herdr、HC、Rex 等自行管理终端的后端，以及远程原生客户端，不使用这套浏览器视口机制。
 
-## 远程控制与原生客户端
+## 小橘终端原生版与鸣台会话共享
+
+[小橘终端原生版](https://github.com/ca-x/lazycat-neko-webshell/releases/tag/neko-terminal-v0.1.0)（`neko-terminal`）启动即进入本机 Shell，无需 LightOS、鸣台或登录。与下方旧版 Relay 客户端独立，不迁移旧配对。
+
+Linux 绿色版可选用鸣台发现设备。部署所有者在 WebShell 启用默认关闭的「鸣台会话共享」，选择一个已有的普通 WebShell Agent 窗格，通过 HTTPS 鸣枢网页授权入网。LPK 内置 `ming-cli`，无需 API Key；部署仍须支持创建 TUN。协议唤起不授予权限，需单独配对、核对指纹并批准。连接默认只读，发送一行输入前还需操作授权和控制权。本地输入可收回控制；停止共享不关闭原进程，重启不会自动共享。详见[绿色版注册与配对](remoted/native/README.md#linux-绿色版可选的鸣台联动)。
+
+## 旧版远程控制与 Relay 客户端
 
 neoko-terminal 是独立的 Rust + NSH 原生客户端，支持 Android、Windows、macOS 和 Linux；WebShell 继续作为浏览器入口，两端操作同一主机上的获授权会话。
 

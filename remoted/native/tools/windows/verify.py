@@ -117,6 +117,7 @@ def main():
     parser.add_argument("--nsh", default="nsh", help="NSH 0.10.1 executable")
     parser.add_argument("--work", type=Path, help="new directory to create (default: temporary directory)")
     parser.add_argument("--from-source", action="store_true", help="Windows host only: build libghostty-vt with Zig 0.17.1")
+    parser.add_argument("--release", action="store_true", help="Keep the NSH runner's release optimizations")
     args = parser.parse_args()
     windows = sys.platform == "win32"
     require(windows or sys.platform == "linux", "Run on Windows x64 or cross-build on Linux with cargo-xwin")
@@ -138,9 +139,10 @@ def main():
         env.pop(key, None)
     env.setdefault("NSH_HOME", str(work / "home"))
     env.setdefault("NSH_CACHE", str(work / "cache"))
-    env.update(CARGO_TARGET_DIR=str(work / "target"), CARGO_PROFILE_DEV_DEBUG="0",
-               CARGO_PROFILE_RUNNER_LTO="off", CARGO_PROFILE_RUNNER_CODEGEN_UNITS="16",
-               CARGO_PROFILE_RUNNER_OPT_LEVEL="1")
+    env.update(CARGO_TARGET_DIR=str(work / "target"), CARGO_PROFILE_DEV_DEBUG="0")
+    if not args.release:
+        env.update(CARGO_PROFILE_RUNNER_LTO="off", CARGO_PROFILE_RUNNER_CODEGEN_UNITS="16",
+                   CARGO_PROFILE_RUNNER_OPT_LEVEL="1")
 
     def output(*cmd):
         text = subprocess.check_output(cmd, cwd=app, env=env, text=True).strip()

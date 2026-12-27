@@ -2,7 +2,7 @@
 
 **桌面启动即进入本机 Shell。** Linux、Windows、macOS 共用 TSX 工作区。本机终端不要求安装鸣台、联网、登录、配对或选择 LightOS。每个标签独占一个系统 PTY（Windows 为 ConPTY）和 Ghostty VT，切换标签保留进程、目录和滚动历史。程序退出保留末屏和退出码；关闭标签会结束对应的本机终端。关闭窗口时若仍有运行中的终端，需要确认。
 
-这是与 `../client/` 并存的开发版本，应用 ID 为 `com.lazycat.neko.terminal`，不会迁移旧版配对数据。Linux 已接入可选的鸣台交接与远程面板，**不是完整的远程交互终端**。Windows、macOS 暂为本机 Native PTY，hc、Herdr 未迁移；Android 目前只有「未连接」页，不提供本机 Shell。
+这是与 `../client/` 并存的[独立原生版](https://github.com/ca-x/lazycat-neko-webshell/releases/tag/neko-terminal-v0.1.0)，应用 ID 为 `com.lazycat.neko.terminal`，不会迁移旧版配对数据。Linux 已接入可选的鸣台交接与远程面板，**不是完整的远程交互终端**。Windows、macOS 暂为本机 Native PTY，hc、Herdr 未迁移；Android 目前只有「未连接」页，不提供本机 Shell。
 
 ## 桌面操作
 
@@ -32,7 +32,7 @@ nsh test
 nsh build
 ```
 
-`nsh build` 只生成应用 bundle。桌面运行 `nsh dev` 会启动真实 Shell。UI 约定见 [DESIGN.md](DESIGN.md)。非发布验包见 [Windows x64](WINDOWS.md) 和 [Android ARM64](ANDROID.md)。
+`nsh build` 只生成应用 bundle。桌面运行 `nsh dev` 会启动真实 Shell。UI 约定见 [DESIGN.md](DESIGN.md)。构建验证见 [Windows x64](WINDOWS.md) 和 [Android ARM64](ANDROID.md)。
 
 Linux 可用 Python 3、python-xlib、Pillow、Xvfb 和 XTEST 在**专用虚拟显示器**验收实际 GTK 窗口。以下示例使用 NSH 0.10.1 源码 CLI 生成的 Linux host 清单，最后一个参数为可选截图目录。不要在日常桌面运行输入脚本。
 

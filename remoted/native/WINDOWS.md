@@ -2,8 +2,9 @@
 
 在 GitHub Actions 手动运行 **Verify Neko native Windows x64**（仅 `workflow_dispatch`）。
 工作流在 `windows-2025` 上完整检出仓库，只有 `contents: read`，不保留 Git 凭据。
-它构建应用自己的 `x86_64-pc-windows-msvc` runner，不签名、不发版、不上传产物。
-验证使用较低优化级别并关闭 runner 的 LTO，不是发布配置。
+它构建应用自己的 `x86_64-pc-windows-msvc` runner，不签名、不自动发版。
+默认验证使用较低优化级别、关闭 runner 的 LTO，不上传产物。勾选 `package`（本地：追加
+`--release`）则保留 NSH runner 的发布优化，工作流只上传通过验证的 ZIP，保留 3 天。
 
 ## 在 Windows 上复现
 

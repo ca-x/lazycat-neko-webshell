@@ -41,6 +41,12 @@ Native WebShell and persistent browser sessions such as SSH support **independen
 
 This browser feature does not change independently managed backends such as Herdr, HC or Rex, or remote native clients.
 
+## Standalone Neko Terminal and optional Ming sharing
+
+[Neko Terminal](https://github.com/ca-x/lazycat-neko-webshell/releases/tag/neko-terminal-v0.1.0) opens a local shell without LightOS, Ming or sign-in. It is independent of the legacy Relay client and does not import its pairings.
+
+The Linux portable client optionally supports Ming discovery. The deployment owner can enable **Ming Terminal sharing** (off by default), select one existing WebShell Agent pane and authorize enrollment in the browser via HTTPS. The LPK includes `ming-cli`; no API key is needed, but the deployment must support TUN creation. Opening a URI grants no access. Pair separately, compare fingerprints and approve the device. Sessions start read-only. Line input requires permission and an active control lease. Local input takes back control. Stopping sharing keeps the shell running; sharing does not resume after a restart. See the [native client guide](remoted/native/README.md).
+
 ## Optional HC Backend
 
 HC is an optional persistent terminal backend, currently available only for LightOS target instances. Install **hc 0.1.14 or newer** on the target yourself and place the executable in the target login user's `$HOME/.local/bin`, `$HOME/bin`, `/usr/local/bin`, or `/usr/bin`. WebShell searches those directories in that order, rather than arbitrary PATH entries. WebShell does not install or update hc. Enabling HC does not replace the native Agent or change its version.
