@@ -21,6 +21,8 @@ export function destroyPaneTransport(pane: TerminalPane) {
 }
 
 export function disposePaneTerminalRuntime(pane: TerminalPane) {
+  pane.viewport?.dispose();
+  pane.viewport = undefined;
   pane.herdrPointerDispose?.();
   pane.herdrPointerDispose = undefined;
   pane.remoteClipboardRetryDispose?.();

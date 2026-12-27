@@ -496,6 +496,7 @@ export type TerminalPane = {
   lastReplayAfter?: number;
   lastOutputSequence: number;
   aiContextText: string;
+  viewport?: import("./terminal-viewport/controller").TerminalViewport;
   serverCols: number;
   serverRows: number;
   localCols: number;

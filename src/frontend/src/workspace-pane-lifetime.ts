@@ -44,10 +44,13 @@ export function createWorkspacePaneLifetime(options: {
       pane.sessionBackend = backend;
       pane.terminalReplyAuthority = authority;
       pane.programKind = state.program_kind;
-      pane.serverCols = state.cols || options.initialCols;
-      pane.serverRows = state.rows || options.initialRows;
-      pane.cols = pane.localCols || pane.serverCols;
-      pane.rows = pane.localRows || pane.serverRows;
+      // A passive workspace snapshot can predate the live socket layout.
+      if (!pane.viewport) {
+        pane.serverCols = state.cols || options.initialCols;
+        pane.serverRows = state.rows || options.initialRows;
+        pane.cols = pane.localCols || pane.serverCols;
+        pane.rows = pane.localRows || pane.serverRows;
+      }
       if (!pane.localCols || !pane.localRows) {
         pane.localCols = pane.serverCols;
         pane.localRows = pane.serverRows;

@@ -25,7 +25,7 @@ type ReplayState = {
   absoluteTimer?: number;
   flushFrame?: number;
   finishPromise?: Promise<boolean>;
-  liveChunks: Uint8Array[];
+  liveChunks: (Uint8Array | (() => void))[];
   liveSequences: unknown[];
   liveBytes: number;
   startedAt: number;
@@ -148,6 +148,15 @@ export function createTerminalReplayController(options: TerminalReplayController
     return true;
   }
 
+  // Layout changes following replay-complete must stay between the matching
+  // byte chunks even if replay itself is still draining over several frames.
+  function applyLayout(pane: TerminalPane, apply: () => void) {
+    const state = states.get(pane);
+    if (!state?.completing) return apply();
+    if (state.liveChunks.length >= maxLiveSequences) return overflow(pane, state, "live-sequences");
+    state.liveChunks.push(apply);
+  }
+
   function markSequence(pane: TerminalPane, sequence: unknown): boolean {
     const state = states.get(pane);
     const stats = terminalReplayBufferStats(pane);
@@ -203,7 +212,10 @@ export function createTerminalReplayController(options: TerminalReplayController
     }
     // Output received after replay-complete is live data. Drain the bounded
     // handoff queue synchronously so an active process cannot hold input locked.
-    for (const chunk of state.liveChunks) writeMeasured(pane, chunk);
+    for (const chunk of state.liveChunks) {
+      if (typeof chunk === "function") chunk();
+      else writeMeasured(pane, chunk);
+    }
     for (const sequence of state.liveSequences) options.updateSequence(pane, sequence);
     const stats = terminalReplayBufferStats(pane);
     options.trace?.(pane, "replay-applied", {
@@ -279,5 +291,5 @@ export function createTerminalReplayController(options: TerminalReplayController
     }
   }
 
-  return { begin, validate, clear, push, markSequence, finish };
+  return { begin, validate, clear, push, applyLayout, markSequence, finish };
 }

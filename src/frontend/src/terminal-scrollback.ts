@@ -1,3 +1,4 @@
+import { isViewportToolEvent } from "./terminal-viewport/events.ts";
 import type { TerminalPane, TouchSelectionMode } from "./types";
 import { paneRoutesMouseToApplication } from "./terminal-mouse-mode.ts";
 
@@ -28,6 +29,7 @@ export function installPaneScrollbackFallback(
   };
 
   pane.mount.addEventListener("wheel", (event) => {
+    if (isViewportToolEvent(event)) return;
     const handled = paneIsHerdr(pane)
       ? scrollHerdrPaneFromWheel(pane, event)
       : scrollNonHerdrPaneFromWheel(pane, event);
@@ -38,6 +40,7 @@ export function installPaneScrollbackFallback(
   }, { capture: true, passive: false });
 
   pane.mount.addEventListener("pointerdown", (event) => {
+    if (isViewportToolEvent(event)) return;
     if (paneRoutesMouseToApplication(pane, event) && !paneTouchBypassesMouseReporting(pane, event)) return;
     if (event.pointerType !== "touch" || !paneTouchScrollbackFallbackEnabled(pane, options)) return;
     const host = paneScrollbackHost(pane);

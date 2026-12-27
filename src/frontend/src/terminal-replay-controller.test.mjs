@@ -49,7 +49,10 @@ test("clearing a replay prevents an older finish from unlocking input", async ()
     cancelFrame: () => undefined,
     setTimer: () => 1,
     clearTimer: () => undefined,
-    nextFrame: async () => controller.clear(target),
+    nextFrame: async () => {
+      controller.applyLayout(target, () => assert.fail("retired layout"));
+      controller.clear(target);
+    },
     now: () => 0,
   });
   controller.validate(target);
@@ -119,6 +122,8 @@ test("keeps live output after replay-complete ordered after replay and its bound
     clearTimer: () => undefined,
     nextFrame: async () => {
       controller.push(target, Uint8Array.from([9]));
+      controller.applyLayout(target, () => events.push("layout:160x45"));
+      controller.push(target, Uint8Array.from([10]));
       controller.markSequence(target, 12);
     },
     now: () => 0,
@@ -131,6 +136,8 @@ test("keeps live output after replay-complete ordered after replay and its bound
     "bytes:3",
     "replay:10",
     "bytes:9",
+    "layout:160x45",
+    "bytes:10",
     "live:12",
     "unlocked",
   ]);

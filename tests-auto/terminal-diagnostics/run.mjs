@@ -21,7 +21,7 @@ export async function runTerminalDiagnosticsScenario() {
   };
   try {
     await browser.open(`http://127.0.0.1:${server.httpServer.address().port}`);
-    await browser.waitFor('document.querySelector("#settingsButton")');
+    await browser.waitFor('document.querySelector("#webshell[data-runtime-mode]")');
     await openPluginSettings();
     assert.equal(await browser.evaluate('document.querySelector("[data-plugin-toggle=terminal-diagnostics]").checked'), false);
     await click("[data-plugin-toggle=terminal-diagnostics]");
@@ -48,7 +48,10 @@ export async function runTerminalDiagnosticsScenario() {
     await click("[data-plugin-toggle=terminal-diagnostics]");
     await browser.waitFor('!document.querySelector("[data-plugin-toggle=terminal-diagnostics]").disabled');
     await click("#closeSettings");
-    await click("#pluginsButton");
+    // The mobile toolbar hides #pluginsButton; tools live in the menu.
+    await click("#settingsButton");
+    await click("#openPluginsItem");
+    await browser.waitFor('document.querySelector("#pluginsButton").getAttribute("aria-expanded")==="true"');
     assert.equal(await browser.evaluate('Boolean(document.querySelector("[data-plugin-tool=terminal-diagnostics]"))'), false);
     return { status: "passed", name: "terminal-diagnostics", artifacts };
   } finally {

@@ -9,6 +9,7 @@ npm run test:browser
 Pass a scenario name after `--` to run it alone:
 
 ```bash
+npm run test:browser -- terminal-viewport
 npm run test:browser -- terminal-image
 npm run test:browser -- herdr-history
 npm run test:browser -- mobile-layout
@@ -21,6 +22,10 @@ The aggregator first checks that its isolated `agent-browser` driver preserves a
 across CLI commands. It then runs each requested scenario sequentially and requires an explicit
 `status: "passed"` result; missing modules, missing prerequisites, and skipped scenarios fail.
 
+- [Terminal viewport](terminal-viewport/run.mjs) runs two Chromium clients against a real local
+  Agent PTY via an isolated loopback Provider (Unix, Rust, `stty`, `agent-browser`). It checks
+  attach, keyboard and orientation size changes, replay, cursor following, touch panning,
+  scrollback, input control and explicit layout takeover. It does not require LightOS.
 - [Herdr history](herdr-history/README.md) covers promise-backed clipboard writes, modal-local
   fallback, permission errors, focus cycling and narrow-screen UI.
 - [Mobile layout](mobile-layout/README.md) covers custom-key edit/undo/preview, touch reorder

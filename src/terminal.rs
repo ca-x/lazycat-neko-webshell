@@ -16,7 +16,7 @@ use futures::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncWrite, AsyncWriteExt};
 use tokio::process::Command;
-use tokio::sync::{broadcast, oneshot};
+use tokio::sync::{broadcast, oneshot, watch};
 use tokio::time::{MissedTickBehavior, interval, timeout};
 use tracing::{debug, info, warn};
 use uuid::Uuid;
@@ -28,7 +28,7 @@ use crate::config::{DEFAULT_COLS, DEFAULT_ROWS, LIGHTOSCTL, MAX_CLIPBOARD_IMAGE_
 use crate::lightos;
 use crate::lightos_admin;
 use crate::proto::lazycat::webshell::v1::{
-    AgentControlType, AgentFrame, AgentFrameType, AgentWorkspaceState,
+    AgentControlType, AgentFrame, AgentFrameType, AgentPaneState, AgentWorkspaceState,
 };
 use crate::ssh_backend;
 use crate::state::{AppState, mark_session_status, sync_session_login_user};
@@ -41,6 +41,7 @@ use crate::terminal_manager::{
     CONNECTION_TERMINAL_CLOSE_TIMEOUT, ManagedTerminal, OutputBuffer, OutputFrame, OutputSnapshot,
     RetryableConnectionTerminalError, TerminalEvent, TerminalSpec,
 };
+use crate::terminal_viewport::{Layout, TerminalKey, Viewport};
 use crate::tty_init::lightos_features_enabled;
 use crate::validation::{normalize_output_frame_limit, validate_selector, validate_size};
 
@@ -85,14 +86,34 @@ pub struct ClipboardImageUploadQuery {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 enum TerminalClientMessage {
-    Input { data: String },
-    Resize { cols: u16, rows: u16 },
-    ClipboardImage { extension: String, size: usize },
-    RestartPolicy { enabled: bool },
-    OutputBuffer { limit: usize },
-    HistoryRecording { enabled: bool },
-    TakeControl { request_id: Option<String> },
-    ReleaseControl { request_id: Option<String> },
+    Input {
+        data: String,
+    },
+    Resize {
+        cols: u16,
+        rows: u16,
+        #[serde(default)]
+        take_size: bool,
+    },
+    ClipboardImage {
+        extension: String,
+        size: usize,
+    },
+    RestartPolicy {
+        enabled: bool,
+    },
+    OutputBuffer {
+        limit: usize,
+    },
+    HistoryRecording {
+        enabled: bool,
+    },
+    TakeControl {
+        request_id: Option<String>,
+    },
+    ReleaseControl {
+        request_id: Option<String>,
+    },
     Close,
 }
 
@@ -156,6 +177,11 @@ enum TerminalServerMessage<'a> {
         #[serde(skip_serializing_if = "Option::is_none")]
         pane_id: Option<&'a str>,
         last_sequence: u64,
+    },
+    Viewport {
+        cols: u16,
+        rows: u16,
+        owner: bool,
     },
     ControlState {
         session_id: &'a str,
@@ -233,7 +259,6 @@ fn validate_terminal_backend(requested: &str, persisted: &str) -> anyhow::Result
 struct ManagedTerminalAttachTarget {
     spec: TerminalSpec,
     allow_spawn: bool,
-    resize_existing: bool,
     replay: bool,
     replay_after: u64,
     lifetime: ManagedTerminalLifetime,
@@ -261,6 +286,7 @@ struct TerminalControlGuard {
     session_id: String,
     connection_id: String,
     controller_on_attach: bool,
+    viewport: Option<Viewport>,
 }
 
 struct TerminalControlLease {
@@ -287,6 +313,7 @@ impl TerminalControlGuard {
             session_id: String::new(),
             connection_id: String::new(),
             controller_on_attach: true,
+            viewport: None,
         }
     }
 
@@ -299,6 +326,46 @@ impl TerminalControlGuard {
 
     fn allows_attach_resize(&self) -> bool {
         !self.enabled || self.controller_on_attach
+    }
+
+    async fn resize_managed(
+        &self,
+        state: &AppState,
+        terminal: &ManagedTerminal,
+        cols: u16,
+        rows: u16,
+        take: bool,
+    ) -> anyhow::Result<()> {
+        let apply = async {
+            terminal.resize(cols, rows)?;
+            state
+                .sessions
+                .persist_resize(terminal.session_id(), cols, rows)
+        };
+        if let Some(viewport) = &self.viewport {
+            viewport
+                .resize(cols, rows, take, || self.allows_write(state), apply)
+                .await
+        } else {
+            apply.await
+        }
+    }
+
+    async fn resize_agent<W: AsyncWrite + Unpin>(
+        &self,
+        state: &AppState,
+        stdin: &mut W,
+        cols: u16,
+        rows: u16,
+        take: bool,
+    ) -> anyhow::Result<()> {
+        let viewport = self.viewport.as_ref().context("missing agent viewport")?;
+        viewport
+            .resize(cols, rows, take, || self.allows_write(state), async {
+                write_agent_frame_bounded(stdin, &resize_frame(cols, rows)).await?;
+                Ok(())
+            })
+            .await
     }
 
     fn take_control(&self, state: &AppState) -> anyhow::Result<Option<TerminalControlSnapshot>> {
@@ -336,6 +403,43 @@ impl TerminalControlGuard {
         }
         state.terminal_control.subscribe(&self.session_id)
     }
+}
+
+async fn viewport_update(rx: &mut Option<watch::Receiver<Layout>>) {
+    if let Some(rx) = rx
+        && rx.changed().await.is_ok()
+    {
+        return;
+    }
+    std::future::pending::<()>().await;
+}
+
+async fn send_viewport(
+    sender: &mut TerminalSender,
+    control: &TerminalControlGuard,
+    rx: &mut Option<watch::Receiver<Layout>>,
+) -> anyhow::Result<()> {
+    if let (Some(viewport), Some(rx)) = (&control.viewport, rx) {
+        let layout = *rx.borrow_and_update();
+        send_layout(sender, viewport, layout).await?;
+    }
+    Ok(())
+}
+
+async fn send_layout(
+    sender: &mut TerminalSender,
+    viewport: &Viewport,
+    layout: Layout,
+) -> anyhow::Result<()> {
+    send_control(
+        sender,
+        &TerminalServerMessage::Viewport {
+            cols: layout.cols,
+            rows: layout.rows,
+            owner: viewport.owns(layout),
+        },
+    )
+    .await
 }
 
 struct TerminalReplayContext<'a> {
@@ -577,7 +681,7 @@ async fn handle_terminal_socket(
             return Err(err);
         }
     };
-    let target = match target {
+    let mut target = match target {
         TerminalAttachTarget::Agent(target) => {
             return serve_agent_terminal(sender, receiver, state, target).await;
         }
@@ -592,6 +696,37 @@ async fn handle_terminal_socket(
             target
         }
     };
+    if target.lifetime == ManagedTerminalLifetime::Persistent {
+        let spec = &mut target.spec;
+        let (cols, rows) = if target.control.allows_write(&state) {
+            (
+                query.cols.unwrap_or(spec.cols),
+                query.rows.unwrap_or(spec.rows),
+            )
+        } else {
+            (spec.cols, spec.rows)
+        };
+        let key = TerminalKey::Managed(spec.session_id.clone());
+        let viewport = match state.viewports.join(key, cols, rows) {
+            Ok(viewport) => viewport,
+            Err(error) => {
+                target.control.disconnect(&state);
+                send_terminal_error(&mut sender, error.to_string(), true).await?;
+                return Err(error);
+            }
+        };
+        target.control.viewport = Some(viewport);
+    }
+    let mut resize_existing = false;
+    let attach_guard = if let Some(viewport) = &target.control.viewport {
+        let (guard, layout) = viewport.attach().await;
+        target.spec.cols = layout.cols;
+        target.spec.rows = layout.rows;
+        resize_existing = viewport.owns(layout) && target.control.allows_write(&state);
+        Some(guard)
+    } else {
+        None
+    };
     let ready_cols = target.spec.cols;
     let ready_rows = target.spec.rows;
     let replay_after = target.replay_after;
@@ -600,7 +735,6 @@ async fn handle_terminal_socket(
     let persisted_replay_output = target.output;
     let pane_id = target.pane_id.clone();
     let allow_spawn = target.allow_spawn;
-    let resize_existing = target.resize_existing;
     let control = target.control.clone();
     let session_id = target.spec.session_id.clone();
     let target_selector = target.spec.selector.clone();
@@ -615,6 +749,19 @@ async fn handle_terminal_socket(
             .map(|(connection_id, terminal)| (terminal, Some(connection_id))),
         ManagedTerminalLifetime::Connection => Err(anyhow!("terminal process is not running")),
     };
+    let persisted = if resize_existing && terminal_result.is_ok() {
+        state
+            .sessions
+            .persist_resize(&session_id, ready_cols, ready_rows)
+    } else {
+        Ok(())
+    };
+    drop(attach_guard);
+    if let Err(error) = persisted {
+        control.disconnect(&state);
+        send_terminal_error(&mut sender, error.to_string(), true).await?;
+        return Err(error);
+    }
     let (terminal, connection_id) = match terminal_result {
         Ok(terminal) => terminal,
         Err(err) => {
@@ -728,13 +875,21 @@ async fn serve_open_terminal(
     let bounded_send = true;
     let mut event_rx = terminal.subscribe();
     let mut control_rx = control.subscribe(&state);
+    let mut viewport_rx = control.viewport.as_ref().map(Viewport::subscribe);
+    let (cols, rows) = if let (Some(viewport), Some(rx)) = (&control.viewport, &mut viewport_rx) {
+        let layout = *rx.borrow_and_update();
+        send_layout(&mut sender, viewport, layout).await?;
+        (layout.cols, layout.rows)
+    } else {
+        (replay_context.cols, replay_context.rows)
+    };
     send_control_with_policy(
         &mut sender,
         &TerminalServerMessage::Ready {
             session_id: terminal.session_id(),
             selector: terminal.selector(),
-            cols: replay_context.cols,
-            rows: replay_context.rows,
+            cols,
+            rows,
         },
         bounded_send,
     )
@@ -861,10 +1016,16 @@ async fn serve_open_terminal(
     program_status_poll.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
         tokio::select! {
+            () = viewport_update(&mut viewport_rx) => {
+                send_viewport(&mut sender, &control, &mut viewport_rx).await?;
+            }
             _ = program_status_poll.tick() => {
                 send_managed_program_status(&mut sender, &terminal, &mut program_status_revision).await?;
             }
             event = event_rx.recv() => {
+                if viewport_rx.as_ref().is_some_and(|rx| rx.has_changed().unwrap_or(false)) {
+                    send_viewport(&mut sender, &control, &mut viewport_rx).await?;
+                }
                 if !handle_terminal_event(
                     &mut sender,
                     &state,
@@ -952,7 +1113,7 @@ async fn capture_input_during_replay(
                     }
                     continue;
                 }
-                match handle_input_during_replay(&state, &terminal, &control, message)? {
+                match handle_input_during_replay(&state, &terminal, &control, message).await? {
                     ReplayInputDisposition::Handled => {}
                     ReplayInputDisposition::Deferred { message, blocks_input } => {
                         let stop_capture = is_terminal_close_message(&message);
@@ -1004,7 +1165,7 @@ fn is_terminal_close_message(message: &Message) -> bool {
     }
 }
 
-fn handle_input_during_replay(
+async fn handle_input_during_replay(
     state: &AppState,
     terminal: &ManagedTerminal,
     control: &TerminalControlGuard,
@@ -1023,10 +1184,9 @@ fn handle_input_during_replay(
         Message::Text(text) if text.starts_with("resize:") && control.allows_write(state) => {
             let size = text.strip_prefix("resize:").unwrap_or_default();
             let (cols, rows) = parse_resize_payload(size)?;
-            terminal.resize(cols, rows)?;
-            state
-                .sessions
-                .persist_resize(terminal.session_id(), cols, rows)?;
+            control
+                .resize_managed(state, terminal, cols, rows, false)
+                .await?;
             Ok(ReplayInputDisposition::Handled)
         }
         Message::Text(text) => {
@@ -1041,11 +1201,14 @@ fn handle_input_during_replay(
                     terminal.write_input(data.into_bytes())?;
                     true
                 }
-                TerminalClientMessage::Resize { cols, rows } if control.allows_write(state) => {
-                    terminal.resize(cols, rows)?;
-                    state
-                        .sessions
-                        .persist_resize(terminal.session_id(), cols, rows)?;
+                TerminalClientMessage::Resize {
+                    cols,
+                    rows,
+                    take_size,
+                } if control.allows_write(state) => {
+                    control
+                        .resize_managed(state, terminal, cols, rows, take_size)
+                        .await?;
                     true
                 }
                 TerminalClientMessage::RestartPolicy { enabled } => {
@@ -1097,10 +1260,9 @@ fn handle_input_during_replay(
     }
 }
 
-#[allow(clippy::too_many_lines)] // Connection lifecycle stays linear so cleanup ordering remains explicit.
 async fn serve_agent_terminal(
     mut sender: TerminalSender,
-    mut receiver: TerminalReceiver,
+    receiver: TerminalReceiver,
     state: Arc<AppState>,
     target: AgentTerminalAttachTarget,
 ) -> anyhow::Result<()> {
@@ -1117,7 +1279,6 @@ async fn serve_agent_terminal(
             return Err(err);
         }
     };
-    let pane_id = target.pane_id.as_deref().unwrap_or_default();
     let agent_state = agent
         .state(
             &state.agent_control,
@@ -1127,14 +1288,63 @@ async fn serve_agent_terminal(
         )
         .await
         .context("failed to read webshell agent reply authority")?;
-    let actual_reply_authority = agent_pane_reply_authority(&agent_state, pane_id)
-        .ok_or_else(|| anyhow!("unknown agent pane id"))?;
+    serve_agent_attach(
+        sender,
+        receiver,
+        state,
+        target,
+        &agent_state,
+        |pane, cols, rows, limit, after| agent.attach_command(pane, cols, rows, limit, after),
+    )
+    .await
+}
+
+#[allow(clippy::too_many_lines)] // Keep attach through child and stream cleanup in one scope.
+async fn serve_agent_attach(
+    mut sender: TerminalSender,
+    mut receiver: TerminalReceiver,
+    state: Arc<AppState>,
+    mut target: AgentTerminalAttachTarget,
+    agent_state: &AgentWorkspaceState,
+    build_command: impl FnOnce(&str, u16, u16, usize, u64) -> Command,
+) -> anyhow::Result<()> {
+    // Pin the resolved pane, not the client-supplied session id or an active
+    // pane that can change between the state query and the attach command.
+    let (pane, actual_reply_authority) =
+        resolve_agent_pane(agent_state, target.pane_id.as_deref().unwrap_or_default())
+            .context("unknown agent pane id")?;
+    let pane_id = pane.id.as_deref().context("agent pane has no identity")?;
     if actual_reply_authority != target.client_reply_authority {
         let error = anyhow!("terminal client reply authority is stale; reload the application");
         send_terminal_error(&mut sender, error.to_string(), true).await?;
         return Err(error);
     }
-    let mut command = agent.attach_command(
+    let key = TerminalKey::Agent {
+        selector: target.selector.clone(),
+        session: pane
+            .session_id
+            .as_deref()
+            .filter(|id| !id.is_empty())
+            .unwrap_or(pane_id)
+            .to_owned(),
+    };
+    if !target.control.allows_write(&state) {
+        target.cols = pane
+            .cols
+            .and_then(|c| u16::try_from(c).ok())
+            .context("missing agent columns")?;
+        target.rows = pane
+            .rows
+            .and_then(|r| u16::try_from(r).ok())
+            .context("missing agent rows")?;
+    }
+    let viewport = state.viewports.join(key, target.cols, target.rows)?;
+    let (attach_guard, layout) = viewport.attach().await;
+    target.cols = layout.cols;
+    target.rows = layout.rows;
+    target.control.viewport = Some(viewport.clone());
+    let mut viewport_rx = Some(viewport.subscribe());
+    let mut command = build_command(
         pane_id,
         target.cols,
         target.rows,
@@ -1173,12 +1383,44 @@ async fn serve_agent_terminal(
     let mut terminal_reply_sent = false;
 
     let relay_result: anyhow::Result<()> = async {
+        // The first frame acknowledges that the Agent has applied the attach
+        // dimensions. Never hold the per-PTY lock on a browser socket write.
+        let first = timeout(TERMINAL_SOCKET_SEND_TIMEOUT, frame_reader.recv()).await;
+        drop(attach_guard);
+        let first = match first {
+            Ok(Some(Ok(frame))) => frame,
+            Ok(Some(Err(err))) if err.kind() != std::io::ErrorKind::UnexpectedEof => {
+                send_terminal_error(&mut sender, format!("agent attach stream failed: {err}"), true).await?;
+                return Ok(());
+            }
+            Ok(_) => return Ok(()), // child status and stderr are reported after cleanup
+            Err(_) => {
+                send_terminal_error(&mut sender, "agent attach timed out".into(), true).await?;
+                return Ok(());
+            }
+        };
+        send_layout(&mut sender, &viewport, layout).await?;
         send_terminal_control_state(&mut sender, &state, &target.control).await?;
+        let mut replaying = true;
+        terminal_reply_sent = agent_frame_is_terminal_reply(&first);
+        if !handle_agent_frame(&mut sender, &target, first).await? {
+            return Ok(());
+        }
         loop {
             tokio::select! {
+                () = viewport_update(&mut viewport_rx), if !replaying => {
+                    send_viewport(&mut sender, &target.control, &mut viewport_rx).await?;
+                }
                 frame = frame_reader.recv() => {
                     match frame {
                         Some(Ok(frame)) => {
+                            if !replaying && viewport_rx.as_ref().is_some_and(|rx| rx.has_changed().unwrap_or(false)) {
+                                send_viewport(&mut sender, &target.control, &mut viewport_rx).await?;
+                            }
+                            if frame.control.r#type.as_ref().and_then(buffa::EnumValue::as_known)
+                                == Some(AgentControlType::AGENT_CONTROL_TYPE_REPLAY_COMPLETE) {
+                                replaying = false;
+                            }
                             let is_terminal_reply = agent_frame_is_terminal_reply(&frame);
                             if !handle_agent_frame(&mut sender, &target, frame).await? {
                                 terminal_reply_sent = is_terminal_reply;
@@ -1224,6 +1466,9 @@ async fn serve_agent_terminal(
     }
     .await;
 
+    // A reconnect should not see a phantom owner during child cleanup.
+    drop(viewport);
+    target.control.viewport = None;
     let _ = write_agent_frame_bounded(&mut stdin, &detach_frame()).await;
     let _ = timeout(AGENT_ATTACH_CLEANUP_TIMEOUT, stdin.shutdown()).await;
     drop(stdin);
@@ -1302,10 +1547,10 @@ fn agent_attach_failure_message(success: bool, status: &str, stderr: &str) -> Op
     })
 }
 
-fn agent_pane_reply_authority(
-    state: &AgentWorkspaceState,
+fn resolve_agent_pane<'a>(
+    state: &'a AgentWorkspaceState,
     requested_pane_id: &str,
-) -> Option<ClientReplyAuthority> {
+) -> Option<(&'a AgentPaneState, ClientReplyAuthority)> {
     let pane_id = if requested_pane_id.trim().is_empty() {
         let active_tab_id = state.active_tab_id.as_deref()?;
         state
@@ -1323,11 +1568,12 @@ fn agent_pane_reply_authority(
         .flat_map(|tab| &tab.panes)
         .find(|pane| pane.id.as_deref() == Some(pane_id))
         .map(|pane| {
-            if pane.terminal_reply_authority.as_deref() == Some("server") {
+            let authority = if pane.terminal_reply_authority.as_deref() == Some("server") {
                 ClientReplyAuthority::Server
             } else {
                 ClientReplyAuthority::Client
-            }
+            };
+            (pane, authority)
         })
 }
 
@@ -1541,7 +1787,10 @@ where
             return Ok(true);
         }
         let (cols, rows) = parse_resize_payload(rest)?;
-        write_agent_frame_bounded(stdin, &resize_frame(cols, rows)).await?;
+        target
+            .control
+            .resize_agent(state, stdin, cols, rows, false)
+            .await?;
         return Ok(true);
     }
 
@@ -1559,7 +1808,11 @@ where
             write_agent_frame_bounded(stdin, &input_frame(data.into_bytes())).await?;
             Ok(true)
         }
-        Ok(TerminalClientMessage::Resize { cols, rows }) => {
+        Ok(TerminalClientMessage::Resize {
+            cols,
+            rows,
+            take_size,
+        }) => {
             if !target.control.allows_write(state) {
                 send_terminal_error(
                     sender,
@@ -1569,7 +1822,10 @@ where
                 .await?;
                 return Ok(true);
             }
-            write_agent_frame_bounded(stdin, &resize_frame(cols, rows)).await?;
+            target
+                .control
+                .resize_agent(state, stdin, cols, rows, take_size)
+                .await?;
             Ok(true)
         }
         Ok(TerminalClientMessage::ClipboardImage { extension, size }) => {
@@ -2058,7 +2314,9 @@ async fn handle_terminal_control_message(
             return Ok(true);
         }
         let (cols, rows) = parse_resize_payload(rest)?;
-        terminal.resize(cols, rows)?;
+        control
+            .resize_managed(state, terminal, cols, rows, false)
+            .await?;
         return Ok(true);
     }
 
@@ -2077,7 +2335,11 @@ async fn handle_terminal_control_message(
             terminal.write_input(data.into_bytes())?;
             Ok(true)
         }
-        Ok(TerminalClientMessage::Resize { cols, rows }) => {
+        Ok(TerminalClientMessage::Resize {
+            cols,
+            rows,
+            take_size,
+        }) => {
             if !control.allows_write(state) {
                 send_terminal_error_with_policy(
                     sender,
@@ -2088,10 +2350,9 @@ async fn handle_terminal_control_message(
                 .await?;
                 return Ok(true);
             }
-            terminal.resize(cols, rows)?;
-            state
-                .sessions
-                .persist_resize(terminal.session_id(), cols, rows)?;
+            control
+                .resize_managed(state, terminal, cols, rows, take_size)
+                .await?;
             Ok(true)
         }
         Ok(TerminalClientMessage::ClipboardImage { extension, size }) => {
@@ -2577,13 +2838,8 @@ async fn resolve_terminal_target(
             .to_owned();
         let username = authorize_terminal_selector(selector, true).await?;
         let control = terminal_control_guard(state, query, &session_id)?;
-        let (cols, rows) = match agent_attach_size(state, query, &session_id, &control) {
-            Ok(size) => size,
-            Err(err) => {
-                control.disconnect(state);
-                return Err(err);
-            }
-        };
+        let cols = query.cols.unwrap_or(DEFAULT_COLS);
+        let rows = query.rows.unwrap_or(DEFAULT_ROWS);
         if let Err(err) = validate_size(cols, rows) {
             control.disconnect(state);
             return Err(err);
@@ -2614,7 +2870,7 @@ async fn resolve_terminal_target(
             query,
             session_id,
             restart,
-            control.allows_attach_resize(),
+            backend == "herdr" && control.allows_attach_resize(),
         ) {
             Ok(target) => target,
             Err(err) => {
@@ -2646,7 +2902,6 @@ async fn resolve_terminal_target(
             return Ok(TerminalAttachTarget::Managed(ManagedTerminalAttachTarget {
                 spec,
                 allow_spawn,
-                resize_existing: control.allows_attach_resize(),
                 replay,
                 replay_after,
                 lifetime: ManagedTerminalLifetime::Persistent,
@@ -2684,7 +2939,6 @@ async fn resolve_terminal_target(
         return Ok(TerminalAttachTarget::Managed(ManagedTerminalAttachTarget {
             spec,
             allow_spawn,
-            resize_existing: control.allows_attach_resize(),
             replay: lifetime.replay_enabled(replay),
             replay_after: lifetime.replay_after(replay_after),
             lifetime,
@@ -2719,33 +2973,8 @@ fn terminal_control_guard(
         session_id: session_id.trim().to_owned(),
         connection_id: snapshot.connection_id,
         controller_on_attach: snapshot.is_controller,
+        viewport: None,
     })
-}
-
-fn agent_attach_size(
-    state: &AppState,
-    query: &TerminalQuery,
-    session_id: &str,
-    control: &TerminalControlGuard,
-) -> anyhow::Result<(u16, u16)> {
-    if control.allows_attach_resize() {
-        return Ok((
-            query.cols.unwrap_or(DEFAULT_COLS),
-            query.rows.unwrap_or(DEFAULT_ROWS),
-        ));
-    }
-    if let Some((cols, rows)) = state.sessions.read().ok().and_then(|sessions| {
-        sessions
-            .get(session_id)
-            .map(|session| (session.cols, session.rows))
-    }) {
-        validate_size(cols, rows)?;
-        return Ok((cols, rows));
-    }
-    Ok((
-        query.cols.unwrap_or(DEFAULT_COLS),
-        query.rows.unwrap_or(DEFAULT_ROWS),
-    ))
 }
 
 fn persisted_terminal_target(
@@ -3013,15 +3242,83 @@ mod tests {
     use super::{
         ClientReplyAuthority, MAX_REPLAY_DEFERRED_BYTES, MAX_REPLAY_DEFERRED_MESSAGES,
         ManagedTerminalLifetime, TerminalClientMessage, TerminalServerMessage,
-        agent_attach_failure_message, agent_frame_is_terminal_reply, agent_pane_reply_authority,
-        clipboard_image_stage_script, is_terminal_close_message, managed_terminal_lifetime,
-        origin_allowed, parse_client_reply_authority, push_replay_deferred_message,
+        agent_attach_failure_message, agent_frame_is_terminal_reply, clipboard_image_stage_script,
+        is_terminal_close_message, managed_terminal_lifetime, origin_allowed,
+        parse_client_reply_authority, push_replay_deferred_message, resolve_agent_pane,
         sanitize_clipboard_image_extension, send_terminal_message_with_timeout,
         validate_replay_snapshot, validate_terminal_backend,
     };
     use crate::agent_protocol::{binary_frame_with_sequence, process_exit_frame};
     use crate::proto::lazycat::webshell::v1::{AgentPaneState, AgentTabState, AgentWorkspaceState};
     use crate::terminal_manager::OutputSnapshot;
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn managed_replay_resizes_only_persist_the_authoritative_pty_size() {
+        use super::{
+            AppState, TerminalControlGuard, TerminalEvent, TerminalKey, handle_input_during_replay,
+        };
+
+        let state = AppState::new_for_test(":memory:".into());
+        let session = crate::state::SessionRecord {
+            id: "shared".into(),
+            host: "test".into(),
+            selector: "test@owner".into(),
+            status: "running".into(),
+            cols: 160,
+            rows: 45,
+            command: "/bin/sh".into(),
+            args: vec!["-c".into(), "while read -r line; do stty size; done".into()],
+            metadata: std::collections::HashMap::from([("sessionBackend".into(), "ssh".into())]),
+        };
+        let spec = session.terminal_spec(160, 45);
+        state
+            .sessions
+            .write()
+            .unwrap()
+            .insert(session.id.clone(), session);
+        let terminal = state.sessions.open_terminal(spec, true, false).unwrap();
+        let mut events = terminal.subscribe();
+        let key = || TerminalKey::Managed("shared".into());
+        let pc = state.viewports.join(key(), 160, 45).unwrap();
+        let mut phone = TerminalControlGuard::disabled();
+        phone.viewport = Some(state.viewports.join(key(), 46, 32).unwrap());
+        for (text, expected) in [
+            ("resize:46,16", (160, 45)),
+            (r#"{"type":"resize","cols":46,"rows":32}"#, (160, 45)),
+            (
+                r#"{"type":"resize","cols":46,"rows":32,"take_size":true}"#,
+                (46, 32),
+            ),
+        ] {
+            handle_input_during_replay(&state, &terminal, &phone, Message::Text(text.into()))
+                .await
+                .unwrap();
+            let layout = pc.attach().await.1;
+            assert_eq!((layout.cols, layout.rows), expected);
+            {
+                let sessions = state.sessions.read().unwrap();
+                assert_eq!((sessions["shared"].cols, sessions["shared"].rows), expected);
+            }
+            terminal.write_input(b"\n".to_vec()).unwrap();
+            let size = tokio::time::timeout(Duration::from_secs(5), async {
+                let mut bytes = vec![];
+                loop {
+                    let TerminalEvent::Output(frame) = events.recv().await.unwrap() else {
+                        panic!("PTY exited early")
+                    };
+                    bytes.extend_from_slice(&frame.data);
+                    if bytes.ends_with(b"\n") && !bytes.iter().all(u8::is_ascii_whitespace) {
+                        return String::from_utf8(bytes).unwrap();
+                    }
+                }
+            })
+            .await
+            .unwrap();
+            assert_eq!(size.trim(), format!("{} {}", expected.1, expected.0));
+        }
+        state.sessions.close_terminal_and_output("shared");
+    }
 
     #[tokio::test]
     async fn agent_binary_output_preserves_optional_sequence_on_browser_socket() {
@@ -3048,6 +3345,7 @@ mod tests {
                             session_id: "test".into(),
                             connection_id: "test".into(),
                             controller_on_attach: false,
+                            viewport: None,
                         },
                         client_reply_authority: ClientReplyAuthority::Server,
                     };
@@ -3167,11 +3465,11 @@ mod tests {
         };
 
         assert_eq!(
-            agent_pane_reply_authority(&state, "pane-1"),
+            resolve_agent_pane(&state, "pane-1").map(|(_, authority)| authority),
             Some(ClientReplyAuthority::Server)
         );
         assert_eq!(
-            agent_pane_reply_authority(&state, ""),
+            resolve_agent_pane(&state, "").map(|(_, authority)| authority),
             Some(ClientReplyAuthority::Server)
         );
     }
@@ -3396,3 +3694,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(all(test, unix))]
+#[path = "../tests-auto/terminal-viewport/provider.rs"]
+mod viewport_browser;

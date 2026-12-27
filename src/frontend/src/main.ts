@@ -464,6 +464,8 @@ import {
 } from "./terminal-appearance";
 import { MAX_PENDING_INPUT_BYTES, monotonicSequence, parseTerminalServerMessage } from "./terminal-protocol";
 import { observeTerminalProcessExit } from "./terminal-process-exit";
+import { updatePaneTerminalSize } from "./terminal-viewport/size";
+import { applyTerminalViewport } from "./terminal-viewport/controller";
 import { createTerminalReplayController } from "./terminal-replay-controller";
 import { matchesTerminalReplayIdentity } from "./terminal-replay-identity";
 import {
@@ -6042,22 +6044,8 @@ function handleTerminalResize(pane: TerminalPane, cols: number, rows: number) {
   updateActiveDetails();
 }
 
-function updatePaneTerminalSize(pane: TerminalPane, cols: number, rows: number): boolean {
-  if (!Number.isFinite(cols) || !Number.isFinite(rows)) return false;
-  const nextCols = Math.max(1, Math.trunc(cols));
-  const nextRows = Math.max(1, Math.trunc(rows));
-  if (pane.cols === nextCols && pane.rows === nextRows) return false;
-  pane.cols = nextCols;
-  pane.rows = nextRows;
-  terminalControl.noteLocalSize(pane, nextCols, nextRows);
-  if (pane.term) {
-    pane.term.cols = nextCols;
-    pane.term.rows = nextRows;
-  }
-  return true;
-}
-
 function sendPaneResize(pane: TerminalPane, cols: number, rows: number): boolean {
+  if (pane.viewport?.pinned) return false;
   updatePaneTerminalSize(pane, cols, rows);
   if (!terminalControl.canWrite(pane, { report: false })) {
     terminalControl.render();
@@ -6331,6 +6319,11 @@ function handleServerText(pane: TerminalPane, text: string) {
     if (pane.sessionBackend === "rex") attachRex(pane);
   } else if (event.type === "program-status") {
     if (applyProgramStatus(pane, event.records)) { renderTabs(); updateActiveDetails(); }
+  } else if (event.type === "viewport") {
+    terminalReplayController.applyLayout(pane, () => {
+      applyTerminalViewport(pane, event, tr, () => terminalControl.canWrite(pane, { report: false }));
+      updateActiveDetails();
+    });
   } else if (event.type === "ready") {
     pane.sessionStatus = "running";
     pane.exited = false;
@@ -6345,6 +6338,7 @@ function handleServerText(pane: TerminalPane, text: string) {
     else markPaneConnected(pane);
   } else if (event.type === "control-state") {
     terminalControl.noteControlState(pane, event);
+    pane.viewport?.refresh();
     if (pane.sessionBackend === "rex") rexControl(pane, event.controller === true);
   } else if (event.type === "agent-preparing") {
     if (pane.socket) {

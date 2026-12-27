@@ -12,7 +12,8 @@ export async function runMobileRemoteDesktopScenario() {
   const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
   const click = selector => browser.command(["click", selector]);
   const openSettings = async () => {
-    await browser.waitFor('document.querySelector("#settingsButton") && !document.querySelector("#homeButton").hidden');
+    // The shell markup precedes binding the menu and applying runtime settings.
+    await browser.waitFor('document.querySelector("#webshell[data-runtime-mode]") && !document.querySelector("#homeButton").hidden');
     await click("#settingsButton");
     await click("#openSettingsItem");
     if (await browser.evaluate('matchMedia("(max-width:760px)").matches && !document.querySelector(".settings-navigation").open')) {

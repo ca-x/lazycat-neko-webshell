@@ -1,3 +1,4 @@
+import { isViewportToolEvent } from "../terminal-viewport/events.ts";
 import {
   isMobileTerminalTapGesture,
   type MobileTerminalGesture,
@@ -85,6 +86,7 @@ export function installTouchKeyboardReadOnlyGuard(
   };
 
   const onPointerDown = (event: Event) => {
+    if (isViewportToolEvent(event)) return;
     const pointer = pointerEvent(event);
     if (pointer.pointerType !== "touch" || pointer.pointerId === undefined) return;
     restoreInput();

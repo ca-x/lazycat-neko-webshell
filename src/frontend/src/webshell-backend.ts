@@ -55,8 +55,8 @@ export function webshellTerminalSocketUrl(options: WebshellSocketUrlOptions): UR
   return url;
 }
 
-export function webshellResizeMessage(cols: number, rows: number): string {
-  return JSON.stringify({ type: "resize", cols, rows });
+export function webshellResizeMessage(cols: number, rows: number, takeSize = false): string {
+  return JSON.stringify({ type: "resize", cols, rows, take_size: takeSize || undefined });
 }
 
 export function webshellGeneratedInputMessage(data: string): string {

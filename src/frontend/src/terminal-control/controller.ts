@@ -169,21 +169,17 @@ export function createTerminalControlController(deps: TerminalControlControllerD
     resolvePendingRequest(pane, event);
     applyPaneObserverEffect(pane);
     render();
-    if (previous !== "controller" && modeFor(pane) === "controller") {
+    if (!pane.viewport && previous !== "controller" && modeFor(pane) === "controller") {
       deps.onTakeControlResize(pane);
     }
   }
 
   function noteServerSize(pane: TerminalPane, cols: number, rows: number) {
+    // Viewport-aware terminals publish their authoritative dimensions separately.
+    if (pane.viewport) return;
     if (!Number.isFinite(cols) || !Number.isFinite(rows)) return;
     pane.serverCols = Math.max(1, Math.trunc(cols));
     pane.serverRows = Math.max(1, Math.trunc(rows));
-  }
-
-  function noteLocalSize(pane: TerminalPane, cols: number, rows: number) {
-    if (!Number.isFinite(cols) || !Number.isFinite(rows)) return;
-    pane.localCols = Math.max(1, Math.trunc(cols));
-    pane.localRows = Math.max(1, Math.trunc(rows));
   }
 
   function handleRejectedWrite(pane: TerminalPane | undefined) {
@@ -358,7 +354,6 @@ export function createTerminalControlController(deps: TerminalControlControllerD
     canWrite,
     noteControlState,
     noteServerSize,
-    noteLocalSize,
     handleRejectedWrite,
     forgetPane,
     render,

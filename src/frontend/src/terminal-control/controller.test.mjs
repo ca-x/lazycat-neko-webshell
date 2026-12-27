@@ -49,3 +49,19 @@ test("refreshing an unchanged control overlay preserves its controls and never s
   assert.equal(overlayRoot.innerHTML, "");
   assert.deepEqual(roots, [overlayRoot, overlayRoot]);
 });
+
+test("input takeover leaves the shared layout and viewport estimate untouched", () => {
+  const pane = { id: "native", sessionId: "a", sessionBackend: "webshell", mount: { classList: { toggle() {} } },
+    viewport: { pinned: true }, serverCols: 160, serverRows: 45, localCols: 46, localRows: 32 };
+  const controller = createTerminalControlController({
+    settings: () => ({ terminalSingleControllerMode: true }),
+    overlayRoot: { hidden: true, innerHTML: "", addEventListener() {} },
+    activePane: () => pane, panes: () => [pane], tr: key => key,
+    onStatus() {}, onRenderIcons() {}, onTakeControlResize: () => assert.fail("implicit resize"),
+  });
+  controller.noteControlState(pane, { controller: false });
+  controller.noteControlState(pane, { controller: true });
+  assert.equal(controller.canWrite(pane), true);
+  controller.noteServerSize(pane, 46, 32);
+  assert.deepEqual([pane.serverCols, pane.serverRows], [160, 45]);
+});

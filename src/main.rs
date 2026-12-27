@@ -66,6 +66,7 @@ mod terminal_control;
 mod terminal_manager;
 mod terminal_reply_authority;
 mod terminal_socket_write;
+mod terminal_viewport;
 mod tls;
 mod tty_init;
 mod validation;

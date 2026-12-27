@@ -30,6 +30,17 @@ The top area handles instance switching, new tabs, layout actions, and menus. Th
 
 Native WebShell sessions are held by an agent running inside the target instance. Browser refreshes, closing the WebShell page, and WebShell backend restarts should not stop a running shell program. When you reopen the page, the workspace is restored and recent output is replayed. If the target instance stops or the agent is killed, those sessions are lost.
 
+### Using the same terminal on desktop and mobile
+
+Native WebShell and persistent browser sessions such as SSH support **independent viewports** over a shared PTY. Both devices see the same process, output and character grid. No second shell is started.
+
+- Open the terminal on your desktop first to keep the grid sized to that window. Connecting a phone, rotating it, opening its keyboard or changing its font size won't resize the desktop. The same rule applies if the phone connects first.
+- Later viewers follow the cursor at normal scale by default. Tap the size button at the edge of the terminal (for example, `160×45`) to zoom, fit or pan locally.
+- To change the grid for everyone, choose the option to resize to this device and confirm. In single-controller mode, take input control first. Taking input control alone does not resize the terminal.
+- If the sizing device disconnects, the grid stays put until someone explicitly takes over. Once all viewers leave, the next connection sets the size again.
+
+This browser feature does not change independently managed backends such as Herdr, HC or Rex, or remote native clients.
+
 ## Optional HC Backend
 
 HC is an optional persistent terminal backend, currently available only for LightOS target instances. Install **hc 0.1.14 or newer** on the target yourself and place the executable in the target login user's `$HOME/.local/bin`, `$HOME/bin`, `/usr/local/bin`, or `/usr/bin`. WebShell searches those directories in that order, rather than arbitrary PATH entries. WebShell does not install or update hc. Enabling HC does not replace the native Agent or change its version.

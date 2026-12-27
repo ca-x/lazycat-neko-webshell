@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { defineConfig, type Plugin } from "vite";
+import { resttyViewportPlugin } from "./scripts/restty-viewport.mjs";
 
 const packageJson = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version?: string };
 const appIconPath = fileURLToPath(new URL("./icon.png", import.meta.url));
@@ -62,7 +63,7 @@ function resttyImagePlacementPlugin(): Plugin {
 export default defineConfig({
   root: "src/frontend",
   base: "./",
-  plugins: [appIconPlugin(), resttyImagePlacementPlugin()],
+  plugins: [appIconPlugin(), resttyImagePlacementPlugin(), resttyViewportPlugin()],
   optimizeDeps: { exclude: ["restty"] },
   define: {
     "import.meta.env.VITE_APP_VERSION": JSON.stringify(packageJson.version ?? ""),
