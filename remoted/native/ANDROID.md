@@ -37,8 +37,9 @@ SDK、NDK 和 JDK，按 SHA-256 校验 Zig、NSH CLI，再运行同一个完整�
   `theme` 为 `../client/src/ui/theme.json`，`icon` 为 `assets/neko.png`。
   `android.targetSdk` 为 35，`android.allowBackup` 为 `false`。最低 API 用 NSH 默认值 26。
   ABI 由命令行 `--abi arm64-v8a` 限定，不需要在共享清单配置。
-- 快照保留 `remoted/Cargo.toml`、`Cargo.lock`、`protocol/` 和 `transport/`，
-  以便 `../../../protocol` 继承工作区字段。只读复用原路径的界面主题、`remoted/themes/catalog.json` 和仓库根
+- 快照保留 `remoted/Cargo.toml`、`Cargo.lock`、`protocol/`、`transport/` 和 `direct/`，
+  以便 Cargo 解析完整工作区。Linux 宿主描述器需要 `remoted/direct`，Android 目标不链接直连客户端。
+  只读复用原路径的界面主题、`remoted/themes/catalog.json` 和仓库根
   `src/frontend/public/fonts/`，不构建旧客户端。不能只 checkout `remoted/native`。
 - `nsh-core` 0.10.1、`nsh-ghostty` 0.10.0、`ghostty-vt` / `ghostty-vt-sys`
   0.9.0+ghostty-vt.1.0.1。该版 `ghostty-vt-sys` 的目标映射不含 Android。

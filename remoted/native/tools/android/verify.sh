@@ -19,7 +19,7 @@ mkdir -p "$HOME" "$NSH_HOME" "$work/source/.cargo"
 
 # Use a snapshot, not the invoking tree's Cargo config, locks or NSH build output.
 tar -C "$root" --exclude=target --exclude=.nsh --exclude=.cargo -cf - \
-    remoted/{Cargo.toml,Cargo.lock,protocol,transport,native,themes,client/src/ui/theme.json} \
+    remoted/{Cargo.toml,Cargo.lock,protocol,transport,direct,native,themes,client/src/ui/theme.json} \
     src/frontend/public/fonts | tar -C "$work/source" -xf -
 cd "$work/source/remoted/native"
 ext=ext/neko-terminal-native

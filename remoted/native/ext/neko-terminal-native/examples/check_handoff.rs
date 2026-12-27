@@ -2,7 +2,7 @@
 #[cfg(target_os = "linux")]
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
-    use neko_terminal_native::handoff::receive;
+    use neko_terminal_native::{DesktopProtocol, handoff::receive};
     assert_eq!(
         std::env::var("MING_NEKO_FIXTURE").as_deref(),
         Ok("isolated")
@@ -10,6 +10,32 @@ async fn main() {
     let mut args = std::env::args().skip(1);
     let uri = args.next().unwrap();
     assert!(args.next().is_none());
+    // Only the isolated fixture may exercise the same explicit settings actions
+    // as the UI. Neither of these flags exists in the packaged client.
+    if uri == "--register-fixture" || uri == "--confirm-fixture" {
+        assert_eq!(std::env::var("HOME").unwrap(), "/home");
+        assert_eq!(
+            std::env::current_exe().unwrap().to_str(),
+            Some("/home/小橘 绿色版/neko-terminal")
+        );
+        if uri == "--register-fixture" {
+            let status = DesktopProtocol::association("register".into()).await;
+            assert_eq!(status.state, "registered");
+        } else {
+            let status = DesktopProtocol::ming("inspect".into(), String::new())
+                .await
+                .unwrap();
+            assert_eq!(status.path, "/home/鸣台 绿色版/ming");
+            assert!(!status.trusted);
+            assert!(
+                DesktopProtocol::ming("confirm".into(), status.identity)
+                    .await
+                    .unwrap()
+                    .trusted
+            );
+        }
+        return;
+    }
     let Some(target) = receive(&uri).await else {
         std::fs::File::create_new("/tmp/neko-handoff-rejected").unwrap();
         return;

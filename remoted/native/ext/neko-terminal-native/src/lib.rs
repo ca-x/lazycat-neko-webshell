@@ -1,10 +1,13 @@
-//! Local system shells and separately owned read-only remote observers.
+//! Local system shells, replay observers and explicitly paired remote panels.
 mod assets;
 mod local;
 
 #[cfg(target_os = "linux")]
 pub mod handoff;
 mod observer;
+mod protocol;
+pub use protocol::DesktopProtocol;
+mod remote;
 mod session;
 
 use nsh_core::prelude::*;
@@ -13,11 +16,13 @@ use session::Screen;
 pub use session::{Subscription, Update};
 use std::{cell::RefCell, rc::Rc};
 
-/// Never export an arbitrary command runner, the raw VT, or any network API.
+/// No arbitrary command runner, raw VT or caller-selected network endpoint.
 #[native_module("neko-terminal-native")]
 fn native(registry: &mut Registry) {
     registry.register::<SharedScreen>();
     registry.register::<local::LocalTerminal>();
+    registry.register::<remote::RemoteTerminal>();
+    registry.module::<DesktopProtocol>();
     assets::register(registry);
 }
 
@@ -140,10 +145,24 @@ mod tests {
     fn exports_separate_views_without_script_or_shell_apis() {
         let reg = super::registry();
         assert_eq!(reg.specifier(), Some("neko-terminal-native"));
-        assert_eq!(reg.specs().len(), 2);
-        assert_eq!(reg.specs()[0].export, "LocalTerminal");
-        assert_eq!(reg.specs()[1].export, "SharedScreen");
-        assert!(reg.module_specs().is_empty());
+        assert_eq!(
+            reg.specs()
+                .iter()
+                .map(|s| s.export.as_str())
+                .collect::<Vec<_>>(),
+            ["LocalTerminal", "RemoteTerminal", "SharedScreen"]
+        );
+        let modules = reg.module_specs();
+        assert_eq!(modules.len(), 1);
+        assert_eq!(modules[0].name, "DesktopProtocol");
+        assert_eq!(
+            modules[0]
+                .functions
+                .iter()
+                .map(|f| f.name)
+                .collect::<Vec<_>>(),
+            ["association", "ming", "launch"]
+        );
         assert!(reg.class_specs().is_empty());
     }
 }

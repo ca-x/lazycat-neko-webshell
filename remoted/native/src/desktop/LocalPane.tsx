@@ -8,6 +8,7 @@ interface LocalPaneProps {
   maple: boolean;
   palette?: string;
   selected: boolean;
+  suspended: boolean;
   focusRequest: number;
   onFinish: (id: string, status: string) => void;
 }
@@ -30,7 +31,7 @@ export function LocalPane(props: LocalPaneProps) {
   // survive navigation. Only removing its stable key retires the shell.
   return (
     <View testID={`pane-${props.id}`} class="flex-1 flex-col min-h-0 min-w-0" style={props.selected ? undefined : { display: "none" }}>
-      <LocalTerminal class="flex-1 min-h-0" selected={props.selected} focusRequest={props.focusRequest}
+      <LocalTerminal class="flex-1 min-h-0" selected={props.selected && !props.suspended} focusRequest={props.focusRequest}
         fontSize={props.fontSize} maple={props.maple} palette={props.palette} onGrid={grid.set}
         onStarted={() => status.set("本机 · 可输入")} onExited={exited} onFailed={failed}
         onInputResumed={() => status.set("本机 · 可输入")}

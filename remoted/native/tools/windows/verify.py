@@ -34,12 +34,13 @@ def require(ok, message):
 
 
 def stage(work):
-    # The extension is its own workspace; ../../../protocol inherits remoted's.
+    # The extension is separate; Cargo resolves all remoted workspace members,
+    # including its Linux-only direct dependency, even when targeting Windows.
     root = work / "remoted"
     root.mkdir()
     for name in ("Cargo.toml", "Cargo.lock"):
         shutil.copyfile(REMOTED / name, root / name)
-    for name in ("native", "protocol", "transport", "themes"):
+    for name in ("native", "protocol", "transport", "direct", "themes"):
         shutil.copytree(REMOTED / name, root / name,
                         ignore=shutil.ignore_patterns("target", ".nsh", "tools", ".cargo", "node_modules"))
     # Only the shared theme, not the legacy client's sources or build configuration.

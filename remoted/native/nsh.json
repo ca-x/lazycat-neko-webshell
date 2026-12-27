@@ -4,6 +4,7 @@
   "id": "com.lazycat.neko.terminal",
   "version": "0.1.0",
   "build": 1,
+  "singleInstance": true,
   "appearance": "system",
   "theme": "../client/src/ui/theme.json",
   "icon": "assets/neko.png",

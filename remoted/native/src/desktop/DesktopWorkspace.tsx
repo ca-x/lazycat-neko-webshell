@@ -1,8 +1,12 @@
+import { Toaster } from "nsh-longbridge";
+import { protocol } from "./protocol";
+import { ProtocolPrompt } from "./ProtocolSettings";
 import { effect, platform, signal, View } from "nsh";
 import { Workspace, type WorkspaceSession } from "../workspace/Workspace";
 import { preferences } from "./preferences";
 import { Settings } from "./Settings";
 import { LocalPane } from "./LocalPane";
+import { RemotePanel } from "./RemotePanel";
 
 interface LocalSession extends WorkspaceSession { ended?: boolean }
 
@@ -14,10 +18,13 @@ export function DesktopWorkspace(props: { isConfirming: () => boolean; onRunning
   }
 
   const prefs = preferences();
+  const links = protocol();
   const focus = signal(0);
   const settings = signal(false);
-  const modal = () => props.isConfirming() || settings();
-  const openSettings = () => { if (!modal()) settings.set(true); };
+  const remote = signal(false);
+  const modal = () => props.isConfirming() || settings() || links.prompt() || remote();
+  const openRemote = () => { if (!modal()) remote.set(true); };
+  const openSettings = () => { if (!modal()) { links.openSettings(); settings.set(true); } };
   const activate = () => focus.update(n => n + 1);
   const first = newTab();
   const sessions = signal([first]);
@@ -56,14 +63,18 @@ export function DesktopWorkspace(props: { isConfirming: () => boolean; onRunning
   return (
     <View class="flex-1 min-w-0 min-h-0">
       <Workspace sessions={sessions()} active={active()} onCreate={create} onSelect={active.set} onClose={close}
+        onRemote={platform.os === "linux" ? openRemote : undefined}
         onActivate={activate} onSettings={openSettings} shortcuts={shortcuts} shortcutsBlocked={modal}>
         <Each of={sessions()} key={tab => tab.id}>
           {tab => <LocalPane fontSize={prefs.font()} maple={prefs.face.value() === "maple"} palette={prefs.themes.patch()}
-            id={tab().id} selected={active() === tab().id}
+            id={tab().id} selected={active() === tab().id} suspended={remote()}
             focusRequest={focus()} onFinish={finish} />}
         </Each>
       </Workspace>
-      <Settings prefs={prefs} open={settings()} onClose={() => { settings.set(false); activate(); }} />
+      <Toaster />
+      <ProtocolPrompt model={links} onDismiss={activate} />
+      <Settings prefs={prefs} protocol={links} open={settings()} onClose={() => { settings.set(false); activate(); }} />
+      <RemotePanel open={remote()} onClose={() => { remote.set(false); activate(); }} />
     </View>
   );
 }

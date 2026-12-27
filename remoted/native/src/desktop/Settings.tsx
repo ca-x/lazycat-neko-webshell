@@ -1,3 +1,5 @@
+import type { Protocol } from "./protocol";
+import { ProtocolSettings } from "./ProtocolSettings";
 import { Scroll, Text, View, windowSize } from "nsh";
 import { Icon } from "nsh-icon";
 import { Minus, Plus } from "nsh-icon-lucide";
@@ -6,6 +8,7 @@ import { defaultFont, maxFont, minFont, type preferences } from "./preferences";
 
 interface SettingsProps {
   open: boolean;
+  protocol?: Protocol;
   prefs: ReturnType<typeof preferences>;
   onClose: () => void;
 }
@@ -15,7 +18,7 @@ export function Settings(props: SettingsProps) {
   return (
     <Dialog open={props.open} accessibilityLabel="终端设置" onOpenChange={({ open }) => { if (!open) props.onClose(); }}>
       <DialogContent style={{ width: Math.min(396, windowSize().width - 24), maxHeight: windowSize().height - 16 }}
-        overlayStyle={{ backgroundColor: "#00000066" }}>
+        overlayClass="bg-overlay/40">
         <DialogHeader><DialogTitle>终端设置</DialogTitle></DialogHeader>
         <Scroll class="min-h-0 shrink" contentClass="gap-4 p-1">
           <View class="gap-2">
@@ -59,6 +62,9 @@ export function Settings(props: SettingsProps) {
               <Button variant="ghost" disabled={font() === defaultFont} onPress={reset}>还原</Button>
             </View>
           </View>
+          <If when={props.protocol && props.protocol.association().state !== "unavailable"}>
+            <ProtocolSettings model={props.protocol!} />
+          </If>
         </Scroll>
       </DialogContent>
     </Dialog>

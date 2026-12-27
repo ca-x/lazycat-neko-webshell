@@ -1,0 +1,66 @@
+import { expect, open, test } from "nsh/test";
+
+const entry = "./src/desktop/Remote.fixture.tsx";
+const desktop = { platform: "linux", width: 980, height: 640, reducedMotion: true } as const;
+
+test("only an explicit press mounts the native panel; Escape keeps local state", async () => {
+  const app = await open(entry, desktop);
+  expect(app.shows("尚未收到设备提示")).toBe(false);
+  await app.press("本机 0");
+  await app.press("远程终端");
+  await app.waitFor("尚未收到设备提示");
+  expect(app.shows("连接终端")).toBe(false);
+  expect(app.shows("发起配对")).toBe(false);
+  await app.keyboard.press("ctrl+shift+t");
+  await app.keyboard.press("escape");
+  await app.waitFor("本机 1");
+  await app.setViewport(320, 220);
+  expect(app.layout("远程终端")?.clipped).toBe(false);
+  await app.press("远程终端");
+  await app.waitFor("尚未收到设备提示");
+});
+
+test("fingerprint review, connection and control each require a separate decision", async () => {
+  const app = await open(entry, { ...desktop, width: 320, colorScheme: "dark" });
+  await app.press("测试操作");
+  expect(app.enabled("发起配对")).toBe(false);
+  await app.paste("id:pair-code", { text: "a".repeat(43) });
+  await app.press("发起配对");
+  expect(app.shows("连接终端")).toBe(false);
+  expect(app.layout("id:viewer-key")?.clipped).toBe(false);
+  expect(app.layout("id:host-key")?.clipped).toBe(false);
+  await app.press("不匹配");
+  expect(app.value("id:pair-code")).toBe("");
+  await app.paste("id:pair-code", { text: "a".repeat(43) });
+  await app.submit("id:pair-code");
+  await app.press("确认双方指纹");
+  expect(app.shows("断开")).toBe(false);
+  await app.press("连接终端");
+  expect(app.texts()).toContain("直连 · 只读");
+  expect(app.layout("id:fixture-screen")?.height ?? 0).toBeGreaterThanOrEqual(400);
+  expect(app.shows("申请控制")).toBe(false);
+  expect(app.shows("id:remote-input")).toBe(false);
+  await app.press("允许操作");
+  await app.press("申请控制");
+  expect(app.shows("id:remote-input")).toBe(false);
+  await app.press("授予控制");
+  expect(app.layout("id:remote-input")?.clipped).toBe(false);
+  expect(app.layout("释放控制")?.clipped).toBe(false);
+  await app.type("id:remote-input", "echo 你好");
+  await app.submit("id:remote-input");
+  await app.waitFor("收到 echo 你好");
+  expect(app.value("id:remote-input")).toBe("");
+  await app.type("id:remote-input", "未发送");
+  await app.press("释放控制");
+  expect(app.shows("id:remote-input")).toBe(false);
+  await app.press("申请控制");
+  await app.press("授予控制");
+  expect(app.value("id:remote-input")).toBe("");
+  await app.setViewport(980, 640);
+  expect(app.layout("id:fixture-screen")?.width ?? 0).toBeGreaterThanOrEqual(900);
+  await app.press("断开");
+  expect(app.shows("id:fixture-screen")).toBe(false);
+  expect(app.shows("id:remote-input")).toBe(false);
+  await app.press("忘记配对");
+  expect(app.shows("id:host-key")).toBe(false);
+});

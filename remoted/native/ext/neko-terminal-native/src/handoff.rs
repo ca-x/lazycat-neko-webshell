@@ -1,12 +1,11 @@
-//! Linux half of Ming's one-shot handoff. Not registered with the desktop or
-//! exposed to TSX. It cannot dial a host, pair a device, or access a terminal.
+//! Linux one-shot handoff. Routing data stays in Rust. No pairing, dialing
+//! or terminal access is authorized by a link.
+use crate::protocol::identity;
 use nix::{ifaddrs::getifaddrs, net::if_::InterfaceFlags, unistd::geteuid};
 use serde::Deserialize;
 use std::{
     fs,
     net::{Ipv4Addr, SocketAddrV4},
-    os::unix::fs::MetadataExt,
-    path::Path,
     time::{Duration, SystemTime},
 };
 use tokio::{io::AsyncReadExt, net::UnixStream, time::timeout};
@@ -94,38 +93,22 @@ fn parse(expected: Uuid, bytes: &[u8]) -> Option<RoutingHint> {
     })
 }
 
-// A process name, PATH lookup, user-writable portable marker or desktop file
-// cannot identify the other end of the socket. Only allow system installations.
-fn installed(path: &Path, exe: &fs::Metadata) -> Option<()> {
-    let file = fs::symlink_metadata(path).ok()?;
-    if !file.is_file()
-        || file.mode() & 0o111 == 0
-        || file.mode() & 0o6000 != 0
-        || (file.dev(), file.ino()) != (exe.dev(), exe.ino())
-    {
-        return None;
-    }
-    for component in path.ancestors() {
-        let meta = fs::symlink_metadata(component).ok()?;
-        if meta.uid() != 0 || meta.mode() & 0o022 != 0 || meta.is_symlink() {
-            return None;
-        }
-    }
-    Some(())
+pub(crate) fn valid_uri(uri: &str) -> bool {
+    request(uri).is_some()
 }
 
-fn trusted_peer(socket: &UnixStream) -> Option<()> {
+async fn socket_peer(socket: &UnixStream) -> Option<identity::Peer> {
     let peer = socket.peer_cred().ok()?;
     if peer.uid() != geteuid().as_raw() {
         return None;
     }
-    let exe = fs::metadata(format!("/proc/{}/exe", peer.pid()?)).ok()?;
-    ["/usr/bin/ming", "/opt/ming/ming"]
-        .into_iter()
-        .find_map(|path| installed(Path::new(path), &exe))
+    let pid = peer.pid()?;
+    tokio::task::spawn_blocking(move || identity::peer(pid))
+        .await
+        .ok()?
 }
 
-fn current_tun(ip: Ipv4Addr) -> Option<()> {
+pub(crate) fn current_tun(ip: Ipv4Addr) -> Option<String> {
     let mut matches = getifaddrs().ok()?.filter(|i| {
         i.address
             .as_ref()
@@ -142,7 +125,7 @@ fn current_tun(ip: Ipv4Addr) -> Option<()> {
     let flags =
         fs::read_to_string(format!("/sys/class/net/{}/tun_flags", iface.interface_name)).ok()?;
     let flags = u32::from_str_radix(flags.trim().trim_start_matches("0x"), 16).ok()?;
-    (flags & 3 == 1).then_some(())
+    (flags & 3 == 1).then_some(iface.interface_name)
 }
 
 async fn read(socket: &mut UnixStream, request: Uuid) -> Option<RoutingHint> {
@@ -167,13 +150,27 @@ async fn within_window(work: impl Future<Output = Option<RoutingHint>>) -> Optio
 /// No retry, persistent request cache, or fallback to a URI-supplied address.
 pub async fn receive(uri: &str) -> Option<RoutingHint> {
     let id = request(uri)?;
+    // Do not queue a storm of URI launches or let it saturate hashing workers.
+    static IN_FLIGHT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _guard = IN_FLIGHT.try_lock().ok()?;
     within_window(async {
         let mut socket = UnixStream::connect(format!("\0ming.neko.{id}"))
             .await
             .ok()?;
-        trusted_peer(&socket)?;
+        let peer = socket_peer(&socket).await?;
         let hint = read(&mut socket, id).await?;
-        trusted_peer(&socket)?;
+        if peer != socket_peer(&socket).await? {
+            return None;
+        }
+        // Bytes are bounded and untrusted. Check the live process on both
+        // sides of the read, then verify the exact captured file against the
+        // approved digest once, before returning any hint.
+        if !tokio::task::spawn_blocking(move || peer.verified())
+            .await
+            .ok()?
+        {
+            return None;
+        }
         current_tun(hint.local_ip)?;
         Some(hint)
     })

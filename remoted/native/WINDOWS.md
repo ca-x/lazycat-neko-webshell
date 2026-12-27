@@ -21,8 +21,9 @@ python remoted/native/tools/windows/verify.py --nsh (Get-Command nsh.exe).Source
 NSH 选定的 TypeScript 和 Ghostty 归档。脚本不修改全局工具链配置。可用 `--work` 指定
 **不存在**的短目录，默认在系统临时目录新建；开头打印其位置，结束后可自行删除。
 
-1. 按仓库层级暂存 `remoted/native`、`remoted/{Cargo.toml,Cargo.lock,protocol,transport,themes}`，
-   保留协议 crate 的 workspace 继承关系。旧客户端只读取 `client/src/ui/theme.json`；
+1. 按仓库层级暂存 `remoted/native`、`remoted/{Cargo.toml,Cargo.lock,protocol,transport,direct,themes}`，
+   保留工作区成员和版本继承关系。Cargo 解析依赖时需要 `remoted/direct`，但 Windows
+   目标不链接 Linux 直连客户端。旧客户端只读取 `client/src/ui/theme.json`；
    另从仓库根的 `src/frontend/public/fonts` 复制三个 TTF 和各自的许可。不复制 `.nsh`、
    `target`、本地 Cargo 配置或旧客户端代码。
 2. Windows 执行扩展的 `cargo test --locked`（含真实 `cmd.exe` / ConPTY 的双会话、退出和

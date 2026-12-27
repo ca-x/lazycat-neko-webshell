@@ -22,6 +22,7 @@ export interface WorkspaceProps {
   onCreate?: () => void;
   onActivate?: () => void;
   onSettings?: () => void;
+  onRemote?: () => void;
   onClose?: (id: string) => void;
   onBack?: () => boolean;
   shortcuts?: Record<string, () => void>;
@@ -116,6 +117,10 @@ export function Workspace(props: WorkspaceProps) {
               class={compact() ? "min-w-12 min-h-12" : ""} onPress={() => props.onCreate?.()}>
               <Icon icon={Plus} size={compact() ? 20 : 16} />
             </Button>
+          </If>
+          <If when={props.onRemote}>
+            <Button variant="ghost" class={compact() ? "min-h-12 px-1" : ""}
+              onPress={() => props.onRemote?.()}>远程终端</Button>
           </If>
         </View>
         {/* TabsContent unmounts inactive panels. Keep the caller's VT tree outside all navigation branches. */}
