@@ -97,6 +97,25 @@ export const BUILTIN_PLUGINS = [
     }
   },
   {
+    "id": "ming-terminal",
+    "frontend": {
+      "entry": "ming-terminal/entry.ts",
+      "tool": true,
+      "icon": "radio",
+      "nameKey": "plugin.mingTerminal.name",
+      "descriptionKey": "plugin.mingTerminal.description"
+    },
+    "resources": [
+      "ming-terminal",
+      "ui"
+    ],
+    "configuration": {
+      "version": 1,
+      "metadata": {},
+      "preferences": []
+    }
+  },
+  {
     "id": "pomodoro",
     "frontend": {
       "entry": "pomodoro/entry.ts",
@@ -319,6 +338,7 @@ export const PLUGIN_IDS = {
   "FILE_TRANSFER": "file-transfer",
   "HERDR": "herdr",
   "LIGHTOS_PORT_FORWARD": "lightos-port-forward",
+  "MING_TERMINAL": "ming-terminal",
   "POMODORO": "pomodoro",
   "PUBLIC_TUNNEL": "public-tunnel",
   "REX": "rex",

@@ -317,6 +317,32 @@ impl TerminalControlGuard {
         }
     }
 
+    // The browser may omit a session ID or supply a stale one. Do not
+    // participate in arbitration until the Agent has resolved the actual PTY.
+    fn pending_agent(query: &TerminalQuery) -> Self {
+        Self {
+            enabled: single_control(query),
+            ..Self::disabled()
+        }
+    }
+
+    fn bind_agent(&mut self, state: &AppState, session: &str) -> anyhow::Result<()> {
+        session.clone_into(&mut self.session_id);
+        if self.enabled {
+            let snapshot = state.terminal_control.connect(session)?;
+            self.connection_id = snapshot.connection_id;
+            self.controller_on_attach = snapshot.is_controller;
+        }
+        Ok(())
+    }
+
+    fn begin_agent_input(&self, state: &AppState) -> anyhow::Result<bool> {
+        if !self.enabled {
+            state.terminal_control.preempt_manual(&self.session_id)?;
+        }
+        Ok(self.allows_write(state))
+    }
+
     fn allows_write(&self, state: &AppState) -> bool {
         !self.enabled
             || state
@@ -1266,7 +1292,6 @@ async fn serve_agent_terminal(
     state: Arc<AppState>,
     target: AgentTerminalAttachTarget,
 ) -> anyhow::Result<()> {
-    let _control_lease = TerminalControlLease::new(Arc::clone(&state), target.control.clone());
     let agent = match ensure_agent(&target.selector, &target.username).await {
         Ok(agent) => agent,
         Err(err) => {
@@ -1319,14 +1344,16 @@ async fn serve_agent_attach(
         send_terminal_error(&mut sender, error.to_string(), true).await?;
         return Err(error);
     }
+    let session = pane
+        .session_id
+        .as_deref()
+        .filter(|id| !id.is_empty())
+        .unwrap_or(pane_id);
+    target.control.bind_agent(&state, session)?;
+    let _control_lease = TerminalControlLease::new(Arc::clone(&state), target.control.clone());
     let key = TerminalKey::Agent {
         selector: target.selector.clone(),
-        session: pane
-            .session_id
-            .as_deref()
-            .filter(|id| !id.is_empty())
-            .unwrap_or(pane_id)
-            .to_owned(),
+        session: session.to_owned(),
     };
     if !target.control.allows_write(&state) {
         target.cols = pane
@@ -1700,7 +1727,7 @@ where
 {
     match message {
         Message::Binary(data) => {
-            if !target.control.allows_write(state) {
+            if !target.control.begin_agent_input(state)? {
                 pending_clipboard_image.take();
                 send_terminal_error(
                     sender,
@@ -1713,6 +1740,9 @@ where
             if let Some(pending) = pending_clipboard_image.take() {
                 match stage_clipboard_image_path_for_agent(target, &pending, data.as_ref()).await {
                     Ok(path) => {
+                        if !target.control.begin_agent_input(state)? {
+                            return Ok(true);
+                        }
                         write_agent_frame_bounded(stdin, &input_frame(path.into_bytes())).await?;
                     }
                     Err(err) => {
@@ -1763,7 +1793,7 @@ where
     }
 
     if let Some(rest) = text.strip_prefix("input:") {
-        if !target.control.allows_write(state) {
+        if !target.control.begin_agent_input(state)? {
             send_terminal_error(
                 sender,
                 "terminal control is held by another client".to_owned(),
@@ -1796,7 +1826,7 @@ where
 
     match serde_json::from_str::<TerminalClientMessage>(text) {
         Ok(TerminalClientMessage::Input { data }) => {
-            if !target.control.allows_write(state) {
+            if !target.control.begin_agent_input(state)? {
                 send_terminal_error(
                     sender,
                     "terminal control is held by another client".to_owned(),
@@ -2828,22 +2858,11 @@ async fn resolve_terminal_target(
             return Err(anyhow!("SSH profile selectors must use the ssh backend"));
         }
         validate_selector(selector).map_err(|err| anyhow!(err.message.unwrap_or_default()))?;
-        let session_id = query
-            .session_id
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .or(query.pane_id.as_deref())
-            .unwrap_or_default()
-            .to_owned();
         let username = authorize_terminal_selector(selector, true).await?;
-        let control = terminal_control_guard(state, query, &session_id)?;
+        let control = TerminalControlGuard::pending_agent(query);
         let cols = query.cols.unwrap_or(DEFAULT_COLS);
         let rows = query.rows.unwrap_or(DEFAULT_ROWS);
-        if let Err(err) = validate_size(cols, rows) {
-            control.disconnect(state);
-            return Err(err);
-        }
+        validate_size(cols, rows)?;
         let output_limit = normalize_output_frame_limit(query.output_limit);
         return Ok(TerminalAttachTarget::Agent(AgentTerminalAttachTarget {
             selector: selector.to_owned(),
@@ -2954,17 +2973,16 @@ async fn resolve_terminal_target(
     ))
 }
 
+fn single_control(query: &TerminalQuery) -> bool {
+    query.control_mode.as_deref().map(str::trim) == Some("single")
+}
+
 fn terminal_control_guard(
     state: &AppState,
     query: &TerminalQuery,
     session_id: &str,
 ) -> anyhow::Result<TerminalControlGuard> {
-    let control_mode = query
-        .control_mode
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty());
-    if control_mode != Some("single") {
+    if !single_control(query) {
         return Ok(TerminalControlGuard::disabled());
     }
     let snapshot = state.terminal_control.connect(session_id)?;
@@ -3318,6 +3336,27 @@ mod tests {
             assert_eq!(size.trim(), format!("{} {}", expected.1, expected.0));
         }
         state.sessions.close_terminal_and_output("shared");
+    }
+
+    #[tokio::test]
+    async fn shared_browser_input_preempts_only_its_own_manual_lease() -> anyhow::Result<()> {
+        use super::{AppState, TerminalControlGuard};
+        let state = AppState::new_for_test(":memory:".into());
+        let hub = &state.terminal_control;
+        let remote = hub.connect_manual("pty")?.connection_id;
+        hub.take_control("pty", &remote)?;
+        let mut browser = TerminalControlGuard::disabled();
+        browser.bind_agent(&state, "another")?;
+        assert!(browser.begin_agent_input(&state)?);
+        browser.bind_agent(&state, "pty")?;
+        assert!(browser.allows_write(&state)); // attach/resize is not input
+        assert!(hub.is_controller("pty", &remote));
+        assert!(browser.begin_agent_input(&state)?);
+        assert!(!hub.is_controller("pty", &remote));
+        let local = hub.connect("pty")?.connection_id;
+        assert!(browser.begin_agent_input(&state)?);
+        assert!(hub.is_controller("pty", &local));
+        Ok(())
     }
 
     #[tokio::test]

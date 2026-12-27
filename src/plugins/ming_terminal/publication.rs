@@ -12,10 +12,10 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>
 
 #[derive(Clone, PartialEq, Eq)]
 pub(super) struct Target {
-    owner: String,
-    provider: String,
-    selector: String,
-    login: String,
+    pub(super) owner: String,
+    pub(super) provider: String,
+    pub(super) selector: String,
+    pub(super) login: String,
 }
 
 impl Target {
@@ -130,25 +130,46 @@ impl<'a> Publication<'a> {
         self.lease.id().to_string()
     }
 
+    pub(super) fn expires_in(&self) -> std::time::Duration {
+        self.lease.expires_in()
+    }
+
+    // The live worker must abort peers *before* awaiting withdrawal, even when
+    // the Hub stalls mid-renewal. Keep ownership so it can do that on timeout.
+    pub(super) async fn refresh(
+        &mut self,
+        connection: &mut Connection,
+        current: &Target,
+        unique_tun: impl FnOnce(Ipv4Addr) -> Option<String>,
+    ) -> Result<()> {
+        if current != &self.target || self.expires_in().is_zero() {
+            return Err("terminal publication expired or changed".into());
+        }
+        ready(self.device, connection, &self.listener, unique_tun).await?;
+        self.lease.renew().await?;
+        Ok(())
+    }
+
     // Consume the previous state: an error or cancellation can never leave a
     // usable old listener behind. A different target needs a new publication.
+    #[allow(
+        dead_code,
+        reason = "The isolated discovery probe uses this consuming API"
+    )]
     pub(super) async fn renew(
         mut self,
         connection: &mut Connection,
         current: Option<&Target>,
         unique_tun: impl FnOnce(Ipv4Addr) -> Option<String>,
     ) -> Result<Option<Self>> {
-        if current != Some(&self.target) || self.lease.expires_in().is_zero() {
+        let Some(current) = current.filter(|t| *t == &self.target && !self.expires_in().is_zero())
+        else {
             self.stop().await?;
             return Ok(None);
-        }
-        if let Err(error) = ready(self.device, connection, &self.listener, unique_tun).await {
+        };
+        if let Err(error) = self.refresh(connection, current, unique_tun).await {
             self.stop().await?;
             return Err(error);
-        }
-        if let Err(error) = self.lease.renew().await {
-            self.stop().await?;
-            return Err(error.into());
         }
         Ok(Some(self))
     }
@@ -162,7 +183,7 @@ impl<'a> Publication<'a> {
     /// The returned socket is **unauthenticated**. It may only enter pairing
     /// or a fresh authenticated handshake, never session or input APIs.
     pub(super) fn try_accept(&self, current: &Target) -> io::Result<(TcpStream, SocketAddr)> {
-        if current != &self.target || self.lease.expires_in().is_zero() {
+        if current != &self.target || self.expires_in().is_zero() {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
         let (stream, addr) = self.listener.accept()?;

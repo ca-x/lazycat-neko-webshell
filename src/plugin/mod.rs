@@ -119,6 +119,7 @@ impl PluginHost {
                 resources.provide("ai-preferences", Arc::clone(&self.ai_chat));
                 resources.provide("storage", Arc::clone(&self.pomodoro));
                 resources.provide("terminal-control", Arc::clone(&self.terminal_mcp));
+                resources.provide("ming-terminal", Arc::clone(&state.ming_terminal));
                 let forward: Arc<dyn LightOsForward> = Arc::new(resources::ForwardAccess {
                     state: Arc::downgrade(state),
                     manager: Arc::clone(&self.lightos_port_forwards),

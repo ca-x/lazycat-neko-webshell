@@ -37,6 +37,7 @@ pub struct AppState {
     pub plugin: crate::plugin::PluginHost,
     pub sessions: Arc<SessionManager>,
     pub(crate) remoted: Arc<crate::remoted::Remoted>,
+    pub(crate) ming_terminal: Arc<crate::plugins::ming_terminal::Manager>,
     pub terminal_control: Arc<TerminalControlHub>,
     pub viewports: Arc<crate::terminal_viewport::ViewportHub>,
     pub notifications: Arc<NotificationHub>,
@@ -95,6 +96,7 @@ impl AppState {
             herdr_resources: Arc::new(crate::herdr::HerdrResourceCache::default()),
             remote_programs,
             remoted: Arc::new(crate::remoted::Remoted::load(Arc::clone(&database))?),
+            ming_terminal: Arc::default(),
             remote_auth: Arc::default(),
             agent_control: Arc::default(),
             workspaces: Arc::new(RwLock::new(workspaces)),
@@ -157,6 +159,7 @@ impl AppState {
             remoted: Arc::new(
                 crate::remoted::Remoted::load(Arc::clone(&database)).expect("test remote settings"),
             ),
+            ming_terminal: Arc::default(),
             remote_auth: Arc::default(),
             agent_control: Arc::default(),
             workspaces: Arc::new(RwLock::new(HashMap::new())),

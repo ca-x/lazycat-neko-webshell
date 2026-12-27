@@ -3980,6 +3980,10 @@ function pluginEntries(): Map<string, PluginEntry> {
     },
     "pomodoro": { ...common, controller: pomodoro, formatDeadline: (date) => formatMobileClockTime(date, { locale: settings.locale, hour12: !settings.mobileClockUse24Hour, showPeriod: !settings.mobileClockUse24Hour && settings.mobileClockShowPeriod, showSeconds: false }) },
     "lightos-port-forward": { ...common, controller: lightosPortForward },
+    "ming-terminal": {
+      ...common, root: elements.pluginToolBody, sidebar: elements.pluginSidebar, refresh: renderPluginTools,
+      selection: () => ({ runtime: runtimeInfo, instance: selectedInstance(), tab: activeTab() }),
+    },
     "public-tunnel": { ...common, controller: publicTunnel, profiles: publicTunnelProfiles, forwards: () => lightosPortForward.state().forwards },
     "terminal-transfer": { ...common, controller: terminalTransfer, backend: () => activePane()?.sessionBackend, protocols: currentTerminalTransferProtocols },
     "white-noise": { ...common, controller: whiteNoise },

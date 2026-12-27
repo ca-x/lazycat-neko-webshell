@@ -1,6 +1,6 @@
 [package]
 name = "lazycat-neko-webshell"
-version = "0.16.9"
+version = "0.16.10-rc.1"
 edition = "2024"
 rust-version = "1.97.1"
 default-run = "lazycat-neko-webshell"
@@ -29,6 +29,7 @@ http-body = "1.0.1"
 lzc-sdk = { version = "0.2.0", default-features = false, features = ["gateway"] }
 libc = "0.2.186"
 mime_guess = "2.0.5"
+neko-direct = { path = "remoted/direct" }
 neko-hc-client = { path = "crates/hc-client" }
 neko-herdr-socket-bridge = { path = "crates/herdr-socket-bridge" }
 neko-plugin = { path = "crates/plugin" }
@@ -64,6 +65,14 @@ wasmi = { version = "=1.1.0", default-features = false, features = ["simd", "std
 wowtype-voice = { git = "https://github.com/Gloridust/WowType", rev = "1e31c67d9ba0357a0138d552b652c8b70a995c52", default-features = false }
 wuff = "0.2.10"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+minghub-sdk = "=0.2.3"
+nix = { version = "0.32", features = ["net", "user"] }
+socket2 = { version = "0.6", features = ["all"] }
+
+[dev-dependencies]
+rustix = { version = "1", features = ["net"] }
 
 [build-dependencies]
 serde_json = "1.0"

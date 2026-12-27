@@ -2227,7 +2227,7 @@ dependencies = [
 
 [[package]]
 name = "lazycat-neko-webshell"
-version = "0.16.9"
+version = "0.16.10-rc.1"
 dependencies = [
  "anyhow",
  "async-openai",
@@ -2249,6 +2249,8 @@ dependencies = [
  "lzc-sdk",
  "memchr",
  "mime_guess",
+ "minghub-sdk",
+ "neko-direct",
  "neko-hc-client",
  "neko-herdr-socket-bridge",
  "neko-plugin",
@@ -2257,18 +2259,21 @@ dependencies = [
  "neko-remoted-transport",
  "neko-terminal-reply-filter",
  "ngrok",
+ "nix 0.32.0",
  "portable-pty",
  "quinn",
  "reqwest 0.12.28",
  "reqwest 0.13.4",
  "rmcp",
  "rusqlite",
+ "rustix",
  "rustls",
  "schemars",
  "secrecy",
  "serde",
  "serde_json",
  "sha2 0.11.0",
+ "socket2 0.6.5",
  "thiserror 2.0.21",
  "tokio",
  "tokio-tungstenite 0.30.0",
@@ -2414,6 +2419,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "memoffset"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "488016bfae457b036d996092f6cb448677611ce4449e970ceaf42695203f218a"
+dependencies = [
+ "autocfg",
+]
+
+[[package]]
 name = "mime"
 version = "0.3.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2427,6 +2441,21 @@ checksum = "f7c44f8e672c00fe5308fa235f821cb4198414e1c77935c1ab6948d3fd78550e"
 dependencies = [
  "mime",
  "unicase",
+]
+
+[[package]]
+name = "minghub-sdk"
+version = "0.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8ebba6450dec9206207c09ca21c655f4f3680859ff5b49f9d199188873af4017"
+dependencies = [
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "url",
+ "uuid",
 ]
 
 [[package]]
@@ -2519,6 +2548,17 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+]
+
+[[package]]
+name = "neko-direct"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "neko-remoted-protocol",
+ "serde",
+ "tokio",
+ "zeroize",
 ]
 
 [[package]]
@@ -2640,7 +2680,7 @@ dependencies = [
  "bitflags 1.3.2",
  "cfg-if",
  "libc",
- "memoffset",
+ "memoffset 0.7.1",
  "pin-utils",
 ]
 
@@ -2666,6 +2706,7 @@ dependencies = [
  "cfg-if",
  "cfg_aliases 0.2.2",
  "libc",
+ "memoffset 0.9.1",
 ]
 
 [[package]]
@@ -5226,6 +5267,7 @@ checksum = "bf3923a6f5c4c6382e0b653c4117f48d631ea17f38ed86e2a828e6f7412f5239"
 dependencies = [
  "getrandom 0.4.3",
  "js-sys",
+ "serde_core",
  "wasm-bindgen",
 ]
 

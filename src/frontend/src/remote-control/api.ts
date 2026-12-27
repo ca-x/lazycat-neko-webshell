@@ -38,13 +38,17 @@ export class RemoteApiError extends Error {
   }
 }
 
-async function request<T>(action?: RemoteAction | { action: "invite" }): Promise<T> {
-  const response = await fetch(new URL("./api/remoted", window.location.href), {
+export function remoteRequestInit(action?: { action: string }): RequestInit {
+  return {
     method: action ? "POST" : "GET", credentials: "same-origin", cache: "no-store",
     headers: { "x-neko-remoted-request": "1", ...(action ? { "content-type": "application/json" } : {}) },
     body: action ? JSON.stringify(action) : undefined,
     signal: AbortSignal.timeout(15000),
-  });
+  };
+}
+
+async function request<T>(action?: RemoteAction | { action: "invite" }): Promise<T> {
+  const response = await fetch(new URL("./api/remoted", window.location.href), remoteRequestInit(action));
   const payload = await response.json().catch(() => undefined);
   if (!response.ok) throw new RemoteApiError(response.status, payload?.code, payload?.error || `HTTP ${response.status}`);
   if (!payload) throw new Error("Invalid remote control response");

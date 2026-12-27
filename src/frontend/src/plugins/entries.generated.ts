@@ -7,6 +7,7 @@ import { createEntry as ai_chat, renderSettings as ai_chatSettings, isSettingsOp
 import { createEntry as file_transfer, renderSettings as file_transferSettings, isSettingsOpen as file_transferSettingsOpen, type EntryResources as file_transferResources } from "./file-transfer/entry.ts";
 import { createEntry as herdr, renderSettings as herdrSettings, isSettingsOpen as herdrSettingsOpen, type EntryResources as herdrResources } from "./herdr/entry.ts";
 import { createEntry as lightos_port_forward, renderSettings as lightos_port_forwardSettings, isSettingsOpen as lightos_port_forwardSettingsOpen, type EntryResources as lightos_port_forwardResources } from "./lightos-port-forward/entry.ts";
+import { createEntry as ming_terminal, renderSettings as ming_terminalSettings, isSettingsOpen as ming_terminalSettingsOpen, type EntryResources as ming_terminalResources } from "./ming-terminal/entry.ts";
 import { createEntry as pomodoro, renderSettings as pomodoroSettings, isSettingsOpen as pomodoroSettingsOpen, type EntryResources as pomodoroResources } from "./pomodoro/entry.ts";
 import { createEntry as public_tunnel, renderSettings as public_tunnelSettings, isSettingsOpen as public_tunnelSettingsOpen, type EntryResources as public_tunnelResources } from "./public-tunnel/entry.ts";
 import { createEntry as rex, renderSettings as rexSettings, isSettingsOpen as rexSettingsOpen, type EntryResources as rexResources } from "./rex/entry.ts";
@@ -22,6 +23,7 @@ export type BuiltinPluginResources = {
   "file-transfer": file_transferResources;
   "herdr": herdrResources;
   "lightos-port-forward": lightos_port_forwardResources;
+  "ming-terminal": ming_terminalResources;
   "pomodoro": pomodoroResources;
   "public-tunnel": public_tunnelResources;
   "rex": rexResources;
@@ -39,6 +41,7 @@ export function createBuiltinPluginEntries(resources: BuiltinPluginResources): M
     file_transfer(resources["file-transfer"]),
     herdr(resources["herdr"]),
     lightos_port_forward(resources["lightos-port-forward"]),
+    ming_terminal(resources["ming-terminal"]),
     pomodoro(resources["pomodoro"]),
     public_tunnel(resources["public-tunnel"]),
     rex(resources["rex"]),
@@ -57,6 +60,7 @@ export const pluginSettings: Record<string, { render: (plugin: PluginDescriptor,
   "file-transfer": { render: file_transferSettings, open: file_transferSettingsOpen },
   "herdr": { render: herdrSettings, open: herdrSettingsOpen },
   "lightos-port-forward": { render: lightos_port_forwardSettings, open: lightos_port_forwardSettingsOpen },
+  "ming-terminal": { render: ming_terminalSettings, open: ming_terminalSettingsOpen },
   "pomodoro": { render: pomodoroSettings, open: pomodoroSettingsOpen },
   "public-tunnel": { render: public_tunnelSettings, open: public_tunnelSettingsOpen },
   "rex": { render: rexSettings, open: rexSettingsOpen },

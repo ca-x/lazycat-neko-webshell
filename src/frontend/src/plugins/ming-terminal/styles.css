@@ -1,0 +1,21 @@
+.ming-terminal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.ming-terminal :is(.field, .field-status, .settings-help, .switch) { margin: 0; }
+.ming-terminal .plugin-tool-head { align-items: center; flex-wrap: wrap; }
+.ming-terminal .command-button { padding: 8px; text-align: center; text-decoration: none; }
+.ming-terminal .switch input { flex-shrink: 0; }
+.ming-terminal .ming-detail { display: grid; gap: 5px; font-size: 12px; color: var(--muted); }
+.ming-terminal .ming-detail code {
+  background: var(--code-bg);
+  color: var(--text);
+  font: 13px/1.5 var(--font-mono);
+  font-variant-ligatures: none;
+  padding: 8px 10px;
+  border-radius: 6px;
+  user-select: all;
+}

@@ -2,6 +2,8 @@
 use super::*;
 #[path = "authenticated.rs"]
 mod authenticated;
+#[path = "pty.rs"]
+mod pty;
 #[path = "../../src/plugins/ming_terminal/publication.rs"]
 mod publication;
 use publication::{Publication, Target};
@@ -154,7 +156,9 @@ pub async fn check(
         share.try_accept(&other).unwrap_err().kind(),
         std::io::ErrorKind::PermissionDenied
     );
+    let ip = source.ip;
     authenticated::check(device, &share, &target, addr, source).await?;
+    pty::check(device, &share, &target, addr, ip).await?;
     assert!(
         share
             .renew(connection, Some(&other), unique_tun)

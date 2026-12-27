@@ -125,3 +125,8 @@ fi
 
 cp "${provider_binary}" \
   "${content_dir}/lazycat-neko-webshell"
+
+# Explicit opt-in for a deployment with permission to bundle the official CLI.
+if [[ -n "${NEKO_MING_CLI_ARCHIVE:-}" ]]; then
+  bash scripts/stage-ming-cli.sh "$NEKO_MING_CLI_ARCHIVE" "$content_dir"
+fi

@@ -96,6 +96,10 @@ impl<'a> DeploymentIdentity<'a> {
 }
 
 pub async fn owner() -> Result<String> {
+    Ok(deployment().await?.owner)
+}
+
+async fn deployment() -> Result<AppInfo> {
     ensure!(
         crate::tty_init::lightos_features_enabled(),
         "远程控制需要平台部署身份"
@@ -112,10 +116,10 @@ pub async fn owner() -> Result<String> {
         primary.as_deref(),
         alternate.as_deref(),
     )?;
-    owner_with(&identity, apps).await
+    deployment_with(&identity, apps).await
 }
 
-async fn owner_with<F, Fut>(identity: &DeploymentIdentity<'_>, fetch: F) -> Result<String>
+async fn deployment_with<F, Fut>(identity: &DeploymentIdentity<'_>, fetch: F) -> Result<AppInfo>
 where
     F: FnOnce(Vec<String>) -> Fut,
     Fut: std::future::Future<Output = Result<Vec<AppInfo>>>,
@@ -138,8 +142,37 @@ where
             && item.status == lzc_sdk::proto::sys::AppStatus::Installed as i32,
         "当前部署不是有效的已安装应用实例"
     );
-    Ok(item.owner)
+    Ok(item)
 }
+
+/// Agent panes do not have a provider `SessionRecord`. Bind the actual provider
+/// deployment (not its app ID) and the running target's login independently.
+#[cfg(target_os = "linux")]
+pub(crate) async fn lightos_target(owner_id: &str, selector: &str) -> Result<(String, String)> {
+    let provider = deployment().await?;
+    ensure!(provider.owner == owner_id, "部署所有者已经变化");
+    let login = lightos_login(owner_id, selector).await?;
+    Ok((provider.deploy_id, login))
+}
+
+async fn lightos_login(owner_id: &str, selector: &str) -> Result<String> {
+    ensure!(
+        !crate::lightos_admin::is_client_selector(selector)
+            && !ssh_backend::is_ssh_selector(selector),
+        "需要 LightOS 实例"
+    );
+    let (_, deployment) = selector.rsplit_once('@').context("完整目标标识缺失")?;
+    let targets = apps(vec![deployment.into()]).await?;
+    let mut matches = targets.iter().filter(|app| app.deploy_id == deployment);
+    ensure!(
+        matches.next().is_some_and(|app| app.owner == owner_id) && matches.next().is_none(),
+        "无法验证目标归属"
+    );
+    crate::lightos::login_user_for_selector(selector, true)
+        .await
+        .map_err(|e| anyhow::anyhow!(e.to_string()))
+}
+
 pub async fn management(headers: &HeaderMap) -> Result<String> {
     ensure!(
         headers
@@ -147,13 +180,21 @@ pub async fn management(headers: &HeaderMap) -> Result<String> {
             .is_some_and(|v| v == "1"),
         "缺少远程控制请求标记"
     );
+    request_owner(headers).await
+}
+
+/// Also required by the generic plugin configuration RPC. Unlike the custom
+/// JSON endpoint, Connect requests do not use the remoted request marker.
+pub(crate) async fn request_owner(headers: &HeaderMap) -> Result<String> {
     let account = headers
         .get("x-hc-user-id")
         .and_then(|v| v.to_str().ok())
         .filter(|s| !s.is_empty() && s.len() <= 256)
         .context("需要平台用户认证")?;
     ensure!(
-        headers.get("x-hc-user-ticket").is_some(),
+        headers
+            .get("x-hc-user-ticket")
+            .is_some_and(|ticket| !ticket.is_empty()),
         "需要当前平台用户委托"
     );
     let current = owner().await?;
@@ -200,24 +241,7 @@ pub async fn authorize(
             "SSH目标配置已变化"
         );
     } else {
-        ensure!(
-            !crate::lightos_admin::is_client_selector(&grant.selector),
-            "该目标需要短期平台票据，不能持久委托"
-        );
-        let (_, deployment) = grant
-            .selector
-            .rsplit_once('@')
-            .context("完整目标标识缺失")?;
-        let targets = apps(vec![deployment.into()]).await?;
-        ensure!(
-            targets
-                .iter()
-                .any(|a| a.deploy_id == deployment && a.owner == owner_id),
-            "无法验证目标归属"
-        );
-        let login = crate::lightos::login_user_for_selector(&grant.selector, true)
-            .await
-            .map_err(|e| anyhow::anyhow!(e.to_string()))?;
+        let login = lightos_login(owner_id, &grant.selector).await?;
         ensure!(login == grant.login, "目标登录用户已变化");
     }
     if !matches!(
@@ -346,7 +370,7 @@ mod tests {
 
     #[tokio::test]
     async fn owner_uses_exact_sdk_deployment_and_returns_account_not_deploy() {
-        let owner = owner_with(&identity(Some("instance")), |requested| async move {
+        let app = deployment_with(&identity(Some("instance")), |requested| async move {
             assert_eq!(requested, vec!["instance"]);
             Ok(vec![
                 record("other", "someone"),
@@ -355,7 +379,8 @@ mod tests {
         })
         .await
         .unwrap();
-        assert_eq!(owner, "account");
+        assert_eq!(app.owner, "account");
+        assert_eq!(app.deploy_id, "instance");
     }
 
     #[tokio::test]
@@ -369,7 +394,7 @@ mod tests {
             domain: Some("other.example".into()),
             ..current.clone()
         };
-        let result = owner_with(&identity(None), |requested| async move {
+        let result = deployment_with(&identity(None), |requested| async move {
             assert!(
                 requested.is_empty(),
                 "do not mistake the application ID for a deployment ID"
@@ -383,7 +408,8 @@ mod tests {
         })
         .await
         .unwrap();
-        assert_eq!(result, "account");
+        assert_eq!(result.owner, "account");
+        assert_eq!(result.deploy_id, "sdk-instance-uuid");
     }
 
     #[tokio::test]
@@ -403,7 +429,7 @@ mod tests {
             }],
         ] {
             assert!(
-                owner_with(&identity(Some("instance")), |_| async { Ok(records) })
+                deployment_with(&identity(Some("instance")), |_| async { Ok(records) })
                     .await
                     .is_err()
             );
@@ -425,7 +451,7 @@ mod tests {
             }],
         ] {
             assert!(
-                owner_with(&identity(None), |_| async { Ok(records) })
+                deployment_with(&identity(None), |_| async { Ok(records) })
                     .await
                     .is_err()
             );
@@ -435,7 +461,7 @@ mod tests {
     #[tokio::test]
     async fn sdk_failure_is_an_error() {
         assert!(
-            owner_with(&identity(None), |_| async {
+            deployment_with(&identity(None), |_| async {
                 anyhow::bail!("SDK unavailable")
             })
             .await

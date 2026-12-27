@@ -23,7 +23,6 @@ async fn provider() -> anyhow::Result<()> {
         .into_option()
         .context("workspace")?;
     let pane = &workspace.tabs[0].panes[0];
-    let session = pane.session_id.clone().context("session")?;
     let pane_id = pane.id.clone();
     let state = Arc::new(AppState::new_for_test(dir.join("test.db")));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
@@ -35,8 +34,7 @@ async fn provider() -> anyhow::Result<()> {
             move |Query(query): Query<TerminalQuery>, ws: WebSocketUpgrade| async move {
                 ws.on_upgrade(move |socket| async move {
                     let (sender, receiver) = socket.split();
-                    let control = terminal_control_guard(&state, &query, &session).unwrap();
-                    let _lease = TerminalControlLease::new(state.clone(), control.clone());
+                    let control = TerminalControlGuard::pending_agent(&query);
                     let target = AgentTerminalAttachTarget {
                         selector: selector.clone(),
                         username: String::new(),

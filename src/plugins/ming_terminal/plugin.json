@@ -1,0 +1,28 @@
+{
+  "id": "ming-terminal",
+  "kind": "integration",
+  "display_name": "Ming Terminal",
+  "description": "Share one existing LightOS terminal with an approved native viewer over a dedicated MingHub tunnel.",
+  "input_schema_json": "{\"transport\":\"POST\",\"endpoint\":\"/api/ming-terminal\"}",
+  "output_schema_json": "{\"state\":\"off|enrolling|starting|ready|error\"}",
+  "scopes": ["terminal", "network", "lightos"],
+  "accepted_content_types": ["application/json"],
+  "produced_content_types": ["application/json"],
+  "enabled": false,
+  "metadata": {
+    "builtin": "true",
+    "defaultEnabled": "false",
+    "runtime": "backend-service",
+    "requiresRuntime": "lightos",
+    "backends": "webshell"
+  },
+  "resources": ["ming-terminal", "ui"],
+  "frontend": {
+    "entry": "ming-terminal/entry.ts",
+    "tool": true,
+    "icon": "radio",
+    "nameKey": "plugin.mingTerminal.name",
+    "descriptionKey": "plugin.mingTerminal.description"
+  },
+  "configuration": {"version": 1, "metadata": {}, "preferences": []}
+}

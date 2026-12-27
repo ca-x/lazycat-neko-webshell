@@ -414,10 +414,17 @@ impl CapabilityService for CapabilityServiceImpl {
 
     async fn configure_plugin(
         &self,
-        _ctx: RequestContext,
+        ctx: RequestContext,
         request: ServiceRequest<'_, ConfigurePluginRequest>,
     ) -> ServiceResult<ConfigurePluginResponse> {
         let plugin_id = required_field(request.plugin_id, "plugin_id")?;
+        if plugin_id == "ming-terminal" {
+            crate::remoted::authority::request_owner(ctx.headers())
+                .await
+                .map_err(|_| {
+                    ConnectError::permission_denied("只有平台部署所有者可以配置鸣台共享")
+                })?;
+        }
         let request_metadata = request
             .metadata
             .iter()
@@ -665,6 +672,30 @@ mod tests {
 
         assert_eq!(error.code, connectrpc::ErrorCode::Unauthenticated);
         assert_eq!(error.message.as_deref(), Some("account id is required"));
+    }
+
+    #[tokio::test]
+    async fn ming_share_toggle_also_requires_the_deployed_owner() {
+        use crate::proto::lazycat::webshell::v1::OwnedConfigurePluginRequestView;
+        let service =
+            CapabilityServiceImpl::new(Arc::new(AppState::new_for_test(":memory:".into())));
+        for enabled in [true, false] {
+            let message = OwnedConfigurePluginRequestView::from_owned(&ConfigurePluginRequest {
+                plugin_id: Some("ming-terminal".to_owned()),
+                enabled: Some(enabled),
+                ..Default::default()
+            })
+            .unwrap();
+            let request = ServiceRequest::<ConfigurePluginRequest>::from_parts(
+                message.reborrow(),
+                message.bytes(),
+            );
+            let error = service
+                .configure_plugin(RequestContext::default(), request)
+                .await
+                .unwrap_err();
+            assert_eq!(error.code, connectrpc::ErrorCode::PermissionDenied);
+        }
     }
 
     fn test_app_state() -> AppState {

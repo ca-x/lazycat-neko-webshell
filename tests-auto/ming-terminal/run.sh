@@ -22,10 +22,19 @@ HUB_TEST="$(realpath "$HUB_TEST")"
 test -x "$HUB_TEST"
 test -x "$MING_CLI"
 fixture=api::sdk::web::tests::sdk_web_live
-if [[ ${1:-} == --discovery && $# == 1 ]]; then
+unset PROBE_ISOLATED_PTY
+if [[ ${1:-} == --pty && $# == 1 ]]; then
+    : "${NEKO_TEST_PROVIDER:?path to the provider Rust test binary}" "${NEKO_TEST_AGENT:?path to the test agent}"
+    NEKO_TEST_PROVIDER="$(realpath "$NEKO_TEST_PROVIDER")"
+    NEKO_TEST_AGENT="$(realpath "$NEKO_TEST_AGENT")"
+    test -x "$NEKO_TEST_PROVIDER"
+    test -x "$NEKO_TEST_AGENT"
+    export NEKO_TEST_PROVIDER NEKO_TEST_AGENT PROBE_ISOLATED_PTY=1
+    fixture=api::sdk::web::tests::sdk_neko_live
+elif [[ ${1:-} == --discovery && $# == 1 ]]; then
     fixture=api::sdk::web::tests::sdk_neko_live
 elif (( $# )); then
-    echo "usage: $0 [--inspect | --discovery]" >&2
+    echo "usage: $0 [--inspect | --discovery | --pty]" >&2
     exit 2
 fi
 cd -- "$(dirname -- "$0")"
