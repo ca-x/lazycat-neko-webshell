@@ -2,6 +2,7 @@
 pub mod code;
 pub mod crypto;
 pub mod messages;
+pub mod screen;
 pub mod utf8;
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};

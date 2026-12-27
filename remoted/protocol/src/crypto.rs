@@ -2,6 +2,9 @@ use crate::{Error, MAX_CIPHERTEXT, MAX_PLAINTEXT, RelayAddress, decode32};
 use snow::{Builder, HandshakeState, TransportState};
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
+mod terminal;
+pub use terminal::{TerminalBinding, TerminalInitiator};
+
 #[derive(Zeroize, ZeroizeOnDrop)]
 pub struct Identity {
     private: [u8; 32],
@@ -57,9 +60,20 @@ impl Handshake {
         decode32(route)?;
         let prologue =
             serde_json::to_vec(&("neko-remoted", crate::VERSION, mode, route, relay.digest()))?;
+        Self::with_prologue(id, &prologue, mode, initiator, psk, remote)
+    }
+
+    fn with_prologue(
+        id: &Identity,
+        prologue: &[u8],
+        mode: Mode,
+        initiator: bool,
+        psk: Option<&[u8; 32]>,
+        remote: Option<&[u8; 32]>,
+    ) -> Result<Self, Error> {
         let mut b = Builder::new(mode.suite().parse()?)
             .local_private_key(&id.private)?
-            .prologue(&prologue)?;
+            .prologue(prologue)?;
         match mode {
             Mode::Pair => {
                 b = b.psk(3, psk.ok_or(Error::Handshake)?)?;

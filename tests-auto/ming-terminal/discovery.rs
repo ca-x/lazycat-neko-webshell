@@ -1,8 +1,11 @@
 //! Opt-in two-node discovery probe for MingHub 0.3.68 and SDK 0.2.3.
 use super::*;
+#[path = "authenticated.rs"]
+mod authenticated;
 #[path = "../../src/plugins/ming_terminal/publication.rs"]
 mod publication;
 use publication::{Publication, Target};
+use uuid::Uuid;
 
 pub const LINKS: &[&str] = &["lo", "probe0"];
 
@@ -21,21 +24,27 @@ pub async fn viewer(hub: &str) -> Result<Viewer> {
     Ok(Some((connection, ip)))
 }
 
-async fn wait_for_direct(target: SocketAddr, viewer: &mut Viewer) -> Result<Ipv4Addr> {
+struct ViewerEndpoint {
+    ip: Ipv4Addr,
+    device: Uuid,
+}
+
+async fn wait_for_direct(target: SocketAddr, viewer: &mut Viewer) -> Result<ViewerEndpoint> {
     let (peer, ip) = viewer.as_mut().ok_or("missing viewer")?;
     assert_ne!(target.ip(), *ip);
     let dest = target.ip().to_string();
     // Give the mesh time to replace its bootstrap route with a P2P path.
     let started = std::time::Instant::now();
-    tokio::time::timeout(Duration::from_secs(15), async {
+    let device = tokio::time::timeout(Duration::from_secs(15), async {
         loop {
             if let Some(row) = peer.interface().await?
+                && row.running
                 && let Some(route) = row.routes.iter().find(|r| {
                     r.ip.as_deref().and_then(|a| a.split('/').next()) == Some(dest.as_str())
                 })
                 && route.direct
             {
-                return Result::Ok(());
+                return Result::Ok(row.id);
             }
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
@@ -43,7 +52,31 @@ async fn wait_for_direct(target: SocketAddr, viewer: &mut Viewer) -> Result<Ipv4
     .await
     .map_err(|_| "no direct route from viewer")??;
     eprintln!("viewer route direct=true, waited {:?}", started.elapsed());
-    Ok(*ip)
+    Ok(ViewerEndpoint { ip: *ip, device })
+}
+
+// Enter the other network namespace only on a disposable thread, never a
+// runtime worker. The connected socket retains its namespace after join.
+fn viewer_socket(target: SocketAddr, ip: Ipv4Addr) -> Result<TcpStream> {
+    use rustix::thread::{LinkNameSpaceType, move_into_link_name_space};
+    use std::{fs::File, os::fd::AsFd};
+
+    let pid: u32 = env::var("PROBE_PEER_PID")?.parse()?;
+    let namespace = File::open(format!("/proc/{pid}/ns/net"))?;
+    move_into_link_name_space(namespace.as_fd(), Some(LinkNameSpaceType::Network))?;
+    let interfaces = devices()?;
+    let tun = tun_for(&interfaces, ip).ok_or("no unique /24 viewer TUN")?;
+    let underlay = SocketAddr::from(([192, 0, 2, 1], target.port()));
+    assert!(TcpStream::connect_timeout(&underlay, TIMEOUT).is_err());
+    let socket = Socket::new(Domain::IPV4, Type::STREAM, None)?;
+    socket.bind_device(Some(tun.as_bytes()))?;
+    assert_eq!(socket.device()?.as_deref(), Some(tun.as_bytes()));
+    socket.bind(&SocketAddr::from((ip, 0)).into())?;
+    socket.connect_timeout(&target.into(), Duration::from_secs(5))?;
+    let client: TcpStream = socket.into();
+    assert_eq!(client.local_addr()?.ip(), ip);
+    assert_eq!(client.peer_addr()?, target);
+    Ok(client)
 }
 
 async fn peer_dial(
@@ -51,62 +84,29 @@ async fn peer_dial(
     current: &Target,
     target: SocketAddr,
     ip: Ipv4Addr,
-) -> Result<()> {
-    // The same listener must be unreachable over the underlay. The two
-    // endpoints independently verify the source address on the overlay.
-    let pid = env::var("PROBE_PEER_PID")?;
-    let net = ["-t", &pid, "-n"];
-    let interfaces = inspect_addresses(Command::new("nsenter").args(net).arg("ip"))?;
-    let tun = tun_for(&interfaces, ip).ok_or("no unique /24 viewer TUN")?;
-    let mut client = Command::new("nsenter")
-        .args(net)
-        .args([
-            "python3",
-            "-I",
-            "-c",
-            r#"
-import socket, sys
-port = int(sys.argv[2])
-with socket.socket() as s:
-    s.settimeout(2)
-    if s.connect_ex(('192.0.2.1', port)) == 0:
-        sys.exit('unexpected underlay listener')
-with socket.socket() as s:
-    s.settimeout(5)
-    s.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, sys.argv[4].encode())
-    s.bind((sys.argv[3], 0))
-    s.connect((sys.argv[1], port))
-    if s.getsockname()[0] != sys.argv[3] or s.recv(5, socket.MSG_WAITALL) != b'probe':
-        sys.exit('invalid viewer address or data')
-"#,
-            &target.ip().to_string(),
-            &target.port().to_string(),
-            &ip.to_string(),
-            tun,
-        ])
-        .spawn()?;
-    let start = std::time::Instant::now();
-    loop {
-        match service.try_accept(current) {
-            Ok((mut conn, source)) => {
-                assert_eq!(source.ip(), ip);
-                conn.set_write_timeout(Some(TIMEOUT))?;
-                conn.write_all(b"probe")?;
-                break;
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                if client.try_wait()?.is_some() || start.elapsed() > Duration::from_secs(8) {
-                    let _ = client.kill();
-                    let _ = client.wait();
-                    return Err("no connection from viewer".into());
+) -> Result<(TcpStream, TcpStream)> {
+    let client = std::thread::spawn(move || viewer_socket(target, ip))
+        .join()
+        .map_err(|_| "viewer socket thread failed")??;
+    let (server, source) = tokio::time::timeout(TIMEOUT, async {
+        loop {
+            match service.try_accept(current) {
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
                 }
-                tokio::time::sleep(Duration::from_millis(50)).await;
+                result => return result,
             }
-            Err(e) => return Err(e.into()),
         }
+    })
+    .await??;
+    assert_eq!(source, client.local_addr()?);
+    assert_eq!(server.local_addr()?, target);
+    for stream in [&client, &server] {
+        stream.set_read_timeout(Some(TIMEOUT))?;
+        stream.set_write_timeout(Some(TIMEOUT))?;
+        stream.set_nodelay(true)?;
     }
-    assert!(client.wait()?.success());
-    Ok(())
+    Ok((client, server))
 }
 
 fn wait_for_hub() -> Result<()> {
@@ -154,7 +154,7 @@ pub async fn check(
         share.try_accept(&other).unwrap_err().kind(),
         std::io::ErrorKind::PermissionDenied
     );
-    peer_dial(&share, &target, addr, source).await?;
+    authenticated::check(device, &share, &target, addr, source).await?;
     assert!(
         share
             .renew(connection, Some(&other), unique_tun)
