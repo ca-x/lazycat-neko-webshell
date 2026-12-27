@@ -1,0 +1,17 @@
+[package]
+name = "neko-direct"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+anyhow = "1"
+neko-remoted-protocol = { path = "../protocol" }
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["net", "io-util", "time"] }
+zeroize = "1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }

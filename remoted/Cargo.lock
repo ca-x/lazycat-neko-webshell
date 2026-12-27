@@ -1101,6 +1101,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "neko-direct"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "neko-remoted-protocol",
+ "serde",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
 name = "neko-remoted-protocol"
 version = "0.1.0"
 dependencies = [

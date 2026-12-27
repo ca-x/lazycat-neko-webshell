@@ -14,19 +14,42 @@ pub struct TerminalBinding {
 pub struct TerminalInitiator(Handshake, [u8; 32]);
 
 impl TerminalBinding {
-    fn handshake(self, id: &Identity, host: Option<&[u8; 32]>) -> Result<Handshake, Error> {
+    fn prologue(self, mode: Mode) -> Result<Vec<u8>, Error> {
         if self.device == [0; 16] || self.lease == [0; 16] {
             return Err(Error::Handshake);
         }
-        let mode = Mode::Connect;
-        let prologue = serde_json::to_vec(&(
+        Ok(serde_json::to_vec(&(
             "neko-terminal/v1",
             crate::VERSION,
             mode,
             self.device,
             self.lease,
-        ))?;
-        Handshake::with_prologue(id, &prologue, mode, host.is_some(), None, host)
+        ))?)
+    }
+
+    /// A separate, invitation-authenticated exchange. The channel can only
+    /// acknowledge the key exchange; permission still requires owner approval
+    /// and a new paired IK connection bound to the current publication.
+    pub fn pairing(
+        self,
+        id: &Identity,
+        initiator: bool,
+        invitation: &[u8; 32],
+    ) -> Result<Handshake, Error> {
+        let mode = Mode::Pair;
+        Handshake::with_prologue(
+            id,
+            &self.prologue(mode)?,
+            mode,
+            initiator,
+            Some(invitation),
+            None,
+        )
+    }
+
+    fn handshake(self, id: &Identity, host: Option<&[u8; 32]>) -> Result<Handshake, Error> {
+        let mode = Mode::Connect;
+        Handshake::with_prologue(id, &self.prologue(mode)?, mode, host.is_some(), None, host)
     }
 
     /// Pin the host key from pairing, never a key advertised by discovery.
