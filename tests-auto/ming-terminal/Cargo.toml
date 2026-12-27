@@ -1,0 +1,20 @@
+[package]
+name = "neko-ming-probe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "neko-ming-probe"
+path = "probe.rs"
+
+[features]
+discovery = []
+
+[dependencies]
+minghub-sdk = "=0.2.3"
+serde_json = "1"
+socket2 = { version = "0.6", features = ["all"] }
+tokio = { version = "1", features = ["macros", "rt", "time"] }
+
+[workspace]

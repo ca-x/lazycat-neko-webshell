@@ -1,0 +1,51 @@
+# 小橘 × 鸣枢：Linux 隧道探针
+
+这是独立的开发测试，不装进 LPK。只交换固定的 `probe` 字节，不执行命令、不接触会话、不暴露 WebShell 的 8080，不需要 API Key、生产账号或管理员权限。不要用生产 Hub、现有 VPN 或用户凭据运行。
+
+## 运行
+
+- Linux，允许非特权 user、network、PID 和 mount namespace，可打开 `/dev/net/tun`，有 `iproute2`、`unshare`、`nsenter`、Rust 和 Python 3。`./run.sh --inspect` 仅检查当前进程 UID、effective `CAP_NET_ADMIN` 和 TUN 设备可打开性，不创建网卡，**不能**代替创建和连通测试。
+- 在鸣枢源码仓库按其构建说明构建 Web 和 Rust，`cargo test --locked -p minghub --no-run`，取含 `api::sdk::web::tests::sdk_web_live` 的单测可执行文件（不是正式服务端）。需要带 `sdk` 子命令的可信 `ming-cli`。已测鸣枢 0.3.68 测试程序、CLI 0.1.43、crates.io [`minghub-sdk` 0.2.3](https://crates.io/crates/minghub-sdk/0.2.3)。
+
+```sh
+HUB_TEST=/path/to/minghub-test-binary MING_CLI=/path/to/ming-cli ./run.sh
+```
+
+脚本在外面构建，进入新的仅回环网络后才运行普通 Hub fixture。测试 Hub 使用内存 SQLite、测试授权和本地 Web 审批。子进程的比较码链接只交给测试父进程。没有保存设备凭据。PID namespace 退出即清理子进程。若系统不支持隔离则失败，不回退到系统网络。
+
+**验证范围**：批准一个设备，在内核中找到唯一拥有已分配 IP 且 UP 的 TUN；用 `SO_BINDTODEVICE` 和该 IP 双重绑定临时端口。回环同端口不通，隧道地址本机自拨两次成功，停监听后拒绝连接，断开后 TUN 消失。内存恢复凭据后重复，父进程核对相同 IP、设备数 1、API Key 数 0。自拨可能走内核本地路由，不证明跨节点通信或 P2P。
+
+## 双节点发现与直连
+
+另需鸣枢 0.3.68+ 测试程序中的 `sdk_neko_live` 和可创建的 veth。鸣枢 0.3.67 与 SDK 0.2.2 只有普通 Web 入网，不能替代单独的终端发布授权。先跑上面的普通测试，再执行：
+
+```sh
+HUB_TEST=/path/to/minghub-test-binary MING_CLI=/path/to/ming-cli \
+  ./run.sh --discovery
+```
+
+两种模式共用已锁定的 crates.io SDK，`--discovery` 只启用探针的 `discovery` feature。两个全新的网络命名空间仅通过 `192.0.2.0/30` 的 veth 对互联，无外网路由。测试进程在回环上分别申请专用发布授权和普通设备授权，第二个 CLI 在对端 namespace 中运行。两台设备均通过真实 `ming-cli sdk` 入网，0 个 API Key。
+
+双节点模式直接编译[小橘插件的发布模块](../../src/plugins/ming_terminal/publication.rs)。所有者、提供方部署、登录用户和 `same@one`、`same@two` 是测试夹具，不代表 LightOS 鉴权。检查仅绑 IP 未绑 TUN 时拒绝发布、同名另一部署不能接收连接、目标变化时关闭监听并撤下租约。没有接入 WebShell 插件目录或真实会话。
+
+1. 发布前最多等待 15 秒，要求对端路由报告 `direct=true`。仅获得虚拟 IP 或出现初始中继路由不算成功。发布、续期后，测试父进程核对 `nodes` 和 `nodes?include=detail` 只有一个有效入口。
+2. 对端向发布者的虚拟地址发起 TCP 连接，两端分别核对 `/24` TUN，并按设备和虚拟 IP 双重绑定，检查实际端点，只传固定的 5 字节；同端口底层地址必须不可达。撤下后两个节点接口均不再返回入口。
+3. 断开发布者、恢复相同设备再连，要求原 IP、新租约。第二轮在放行跨节点连接**之前停止鸣台网络唯一的引导中继**，确认仍能收发。小橘旧 Relay 全程不参与。这只证明该隔离拓扑能 P2P，不保证真实 NAT、策略或防火墙下的路径。
+
+## Linux 桌面交接
+
+另需 `jq`、`ldd`、`chroot` 及本机可信的两端二进制。不使用普通 `ming-cli` 代替桌面端：在鸣台源码仓库执行 `cargo test --locked --manifest-path ming/ext/ming-native/Cargo.toml --lib --no-run`，取带 `terminal::tests::isolated_neko_handoff` 的 GUI 测试程序的绝对路径。然后在本目录运行：
+
+```sh
+cargo build --locked --example check_handoff \
+  --manifest-path ../../remoted/native/ext/neko-terminal-native/Cargo.toml
+MING_NATIVE_TEST=/absolute/path/to/ming-native-test ./handoff.sh
+```
+
+若设置了 `CARGO_TARGET_DIR`，可另用 `NEKO_RECEIVER` 指向 `debug/examples/check_handoff`。程序只在隔离的 user、network、PID 和 mount namespace 及临时 chroot 中配置 GIO 默认处理程序，不修改宿主机的 Scheme。TUN 和地址为内核实际配置；测试先用 netlink 检查接口，再在 chroot 内模拟 sysfs 的 `flags` 与 `tun_flags` 两项。使用真实的鸣台发送逻辑和小橘 Rust 接收模块，不测试安装包或 GUI 冷启动。
+
+验证仅一次交付，重复提交、重复读取、用户目录下的同名处理程序、任一方可组写的程序、TAP 以及相同 IP 改成 `/16` 均被拒绝。交付的只是路由信息，没有登录、配对、拨号或 PTY 访问。
+
+## 真机另验
+
+先指定一个自有 LightOS 完整 selector，核对 LPK 中实际执行身份、TUN 权限、路由与监听归属。用另一台同网设备验证可达性、非隧道地址不可达；关闭浏览器并等待平台回收窗口，记录进程和隧道是否存活。重启后核对绑定、名额及凭据隔离；用第二部署用户及同名目标验证拒绝跨用户访问。若无法常驻，改验独立受限伴随服务，不能扩大现有回环监听。

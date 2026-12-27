@@ -1,0 +1,41 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "neko-terminal-native",
+      "version": "0.1.0",
+      "path": "ext/neko-terminal-native",
+      "module": "neko-terminal-native"
+    },
+    {
+      "name": "nsh-icon",
+      "version": "0.2.6",
+      "source": "crates.io",
+      "checksum": "sha256-706260762cf2f8160fbbcb63ee2af6ca8396ad118337844c446c7ba31a161004",
+      "dir": "nsh-icon/0.2.6",
+      "module": "nsh-icon"
+    },
+    {
+      "name": "nsh-icon-lucide",
+      "version": "0.2.6",
+      "source": "crates.io",
+      "checksum": "sha256-32a6a4051ced517f624a938b486a449019c02c10aa2d427666cff272f145dec9",
+      "dir": "nsh-icon-lucide/0.2.6",
+      "module": "nsh-icon-lucide/native",
+      "exports": {
+        "nsh-icon-lucide": "tsx/index.ts"
+      },
+      "dependencies": [
+        "nsh-icon"
+      ]
+    },
+    {
+      "name": "nsh-ui",
+      "version": "0.1.0",
+      "source": "crates.io",
+      "checksum": "sha256-3dc5f57a67119a5850f7624284a0db9d07e3ca707ceaf908f036437715796aac",
+      "dir": "nsh-ui/0.1.0",
+      "module": "nsh-longbridge"
+    }
+  ]
+}
