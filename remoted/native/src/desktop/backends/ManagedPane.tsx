@@ -24,7 +24,9 @@ export function ManagedPane(props: PaneProps & { prefs: Preferences; onFiles: ()
   cleanup(() => props.attach(id));
   return (
     <View class="flex-1 min-w-0 min-h-0">
-      <View class="flex-1 min-h-0" focusable onPress={() => focus.update(n => n + 1)}>
+      {/* A native canvas press need not move OS focus away from the other
+          pane's keyboard. Select the model before arming this pane. */}
+      <View class="flex-1 min-h-0" focusable onPress={() => { props.activate(); focus.update(n => n + 1); }}>
         <ManagedTerminal class="flex-1 min-h-0" backend={backend!} sessionId={sessionId} selected={selected()}
           fontSize={props.prefs.font()} palette={props.prefs.themes.patch()}
           ref={ref => {

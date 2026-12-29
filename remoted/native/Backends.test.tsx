@@ -190,3 +190,25 @@ test("hc: saved layouts are local and restoration requires a fresh complete list
   await app.press("恢复布局");
   await app.waitFor("调用 list hc / list hc / restore hc 工具链 / close");
 });
+
+test("a layout list reply cannot reopen a session after changing backends or cancelling", async () => {
+  const delayed = { delay: 1000, rows: [{ id: "11111111-1111-4111-8111-111111111111", label: "a" }] };
+  const app = await open(entry, { ...desktop, height: 850, host: { params: { current: "hc", layouts: true, replies: [delayed, delayed] } } });
+  await app.press("打开终端");
+  await app.press("保存或恢复布局");
+  await app.waitFor("id:layout-name");
+  await app.type("id:layout-name", "监控");
+  await app.press("保存当前布局");
+  await app.waitFor("恢复布局");
+  await app.press("恢复布局");
+  await app.press("Herdr");
+  await app.clock!.fastForward(2000);
+  expect(app.texts()).toContain("调用 list hc");
+  await app.press("hc");
+  await app.press("保存或恢复布局");
+  await app.waitFor("恢复布局");
+  await app.press("恢复布局");
+  await app.press("取消");
+  await app.clock!.fastForward(2000);
+  expect(app.texts()).toContain("调用 list hc / list hc / close");
+});

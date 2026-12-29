@@ -1,5 +1,6 @@
 import { cleanup, host, mount, signal, Text, View } from "nsh";
 import { Button } from "nsh-longbridge";
+import type { SavedLayout } from "./backends/layouts";
 import { localWorkspace } from "./local-workspace";
 import type { PaneProps } from "./PaneSurface";
 import { TerminalWorkspace } from "./TerminalWorkspace";
@@ -20,6 +21,10 @@ function FakePane(props: PaneProps) {
   cleanup(() => props.attach(id));
   return (
     <View class="flex-1 min-h-0 justify-center">
+      <If when={props.pane.backend === "hc" || props.pane.backend === "herdr"}>
+        {/* Like a native canvas, a press here need not deliver focus-in. */}
+        <View testID={`canvas-${id}`} focusable={false} onPress={props.activate}><Text>画布</Text></View>
+      </If>
       <Button testID={`keep-${id}`} onPress={() => count.update(n => n + 1)}>{`${id} 保留 ${count()}`}</Button>
       <Text>{`${id} ${props.position}`}</Text>
       <Text>{`${id} ${props.selected && !props.suspended ? "输入" : "等待"}`}</Text>
@@ -37,6 +42,11 @@ mount(() => {
     else if (backend === "hc-fresh") model.create(undefined, "hc", "fresh-id", "新建会话");
     else model.create(undefined, backend, "shared", `测试 ${backend}`);
   });
+  host.on<SavedLayout>("restore", saved => {
+    try { model.layouts.restore(saved); }
+    catch (error) { files.set((error as Error).message); }
+  });
+  host.on<{ name: string; create: boolean }>("zellij", ({ name, create }) => model.openZellij(name, create));
   host.on<string>("created", sessionId => model.update(model.current()!.id, { sessionId }));
   host.on<number>("switch", async step => {
     const port = model.filePort()!;

@@ -91,7 +91,7 @@ export function TerminalWorkspace(props: TerminalWorkspaceProps) {
         if (target) model.rename(target.id, value);
         dismiss();
       }} />
-      <CloseTab tab={closing()} onCancel={dismiss} onConfirm={() => {
+      <CloseTab tab={closing()} panes={model.state().panes} onCancel={dismiss} onConfirm={() => {
         const target = closing();
         if (target) model.closeTab(target.id);
         dismiss();

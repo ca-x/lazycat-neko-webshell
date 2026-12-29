@@ -7,8 +7,8 @@
 `--release`）则保留 NSH runner 的发布优化，工作流只上传通过验证的 ZIP，保留 3 天。
 
 本机 Shell 使用 ConPTY。使用 SSH 和 SFTP 需安装系统 OpenSSH 客户端（`System32\OpenSSH\ssh.exe`）。
-本机引用保留 Windows 路径；SSH 窗格通过独立的 SFTP 连接[浏览目录、上传和下载](README.md#文件传输)，需要受信任的目标和免交互公钥登录。引用已有文件或上传结果时使用远端绝对路径，按目标 Shell 选择引号。下载通过系统另存对话框保存新文件，不将本机盘符路径贴到远端。
-hc 与 Herdr 是可选的本机后端，分别需要 `PATH` 上的 `hc.exe` 或 `herdr.exe`，后者需已有运行中的服务。Windows 尚不提供 Linux 鸣台直连。
+本机引用保留 Windows 路径；SSH 窗格通过独立的 SFTP 连接[浏览和新建目录、预览文本、批量上传和下载](README.md#文件传输)，需要受信任的目标和免交互公钥登录。引用已有文件或上传结果时使用远端绝对路径，按目标 Shell 选择引号。下载通过系统另存对话框保存新文件，不将本机盘符路径贴到远端。
+hc 与 Herdr 是可选的本机后端，分别需要 `PATH` 上的 `hc.exe` 或 `herdr.exe`，后者需已有运行中的服务。可分别保存和恢复驻留会话布局。Windows 尚不提供 Zellij 或 Linux 鸣台直连。
 
 ## 在 Windows 上复现
 
@@ -29,7 +29,7 @@ NSH 选定的 TypeScript 和 Ghostty 归档。脚本不修改全局工具链配�
 1. 按仓库层级暂存 `remoted/native`、`remoted/{Cargo.toml,Cargo.lock,protocol,transport,direct,themes}`，
    保留工作区成员和版本继承关系。Cargo 解析依赖时需要 `remoted/direct`，但 Windows
    目标不链接 Linux 直连客户端。旧客户端只读取 `client/src/ui/theme.json` 与 `client/src/ui/icons/agents/`。
-   还要保留 `crates/{program-status,plugin,hc-client}`、`src/plugins/{ai_chat,file_transfer,pomodoro,terminal_diagnostics,tinyasr}`、
+   还要保留 `crates/{program-status,plugin,hc-client}`、`src/plugins/{ai_chat,file_transfer,pomodoro,terminal_diagnostics,tinyasr,white_noise,zellij}`、
    `src/plugin/asr/model.rs`、`src/herdr/native_input.rs`、`src/herdr_socket_contract.json`、
    `remoted/host/src/hc/{launch.rs,fixture.py}`、`remoted/host/src/herdr/transport.rs`、
    `src/frontend/src/{herdr-activity,herdr-agent-icons}.ts`，从 `src/frontend/public/fonts` 复制三个 TTF 和各自的许可。不复制 `.nsh`、

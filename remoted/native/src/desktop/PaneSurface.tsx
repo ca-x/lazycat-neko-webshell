@@ -9,6 +9,7 @@ export interface PaneProps {
   position: string;
   width: number;
   focusRequest: number;
+  activate: () => void;
   attach: LocalWorkspace["attach"];
   update: LocalWorkspace["update"];
 }
@@ -70,11 +71,12 @@ export function PaneSurface(props: SurfaceProps) {
       <Each of={model.state().panes} key={p => p.id}>
         {pane => {
           const frame = () => props.layout.frames.get(pane().id);
+          const activate = () => { if (frame() && !props.suspended) model.focus(pane().id); };
           return (
             <View class="absolute min-h-0 min-w-0 overflow-hidden" testID={`pane-${pane().id}`}
               style={frame() ?? { display: "none" }}
-              onFocusIn={() => { if (frame() && !props.suspended) model.focus(pane().id); }}>
-              <Content pane={pane()} selected={model.active()?.current === pane().id} suspended={props.suspended}
+              onFocusIn={activate}>
+              <Content pane={pane()} activate={activate} selected={model.active()?.current === pane().id} suspended={props.suspended}
                 width={frame()?.width ?? 0} focusRequest={props.focusRequest} position={position(pane().id)} attach={model.attach} update={model.update} />
             </View>
           );

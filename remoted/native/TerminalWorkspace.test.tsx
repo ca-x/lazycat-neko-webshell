@@ -69,6 +69,7 @@ test("terminal actions and rename keep shortcuts out of modal input", async () =
   await app.press("保存");
   expect(app.texts()).toContain("构建日志");
   await app.press("label:关闭 构建日志");
+  expect(app.texts()).toContain("将关闭 3 个终端，正在运行的任务可能会中断。");
   await app.keyboard.press("ctrl+shift+t");
   await app.keyboard.press("escape");
   expect(app.texts()).toContain("1 标签 3 进程");
@@ -210,4 +211,62 @@ test("layout snapshots filter nonresident and incomplete tabs, bound depth, reje
     try { readLayouts(bad, "hc"); } catch { rejected = true; }
     expect(rejected).toBe(true);
   }
+});
+
+test("a restored split accepts canvas presses without OS focus-in and closes by detaching", async () => {
+  const app = await open(entry, desktop);
+  const a = "11111111-1111-4111-8111-111111111111", b = "22222222-2222-4222-8222-222222222222";
+  await app.host.send("restore", { backend: "hc", name: "开发", active: 0, tabs: [
+    { title: "服务", current: b, root: split(a, a, b, "right"), maximized: false },
+  ] });
+  expect(app.texts()).toContain("pty-3 输入");
+  await app.press("id:canvas-pty-2");
+  expect(app.texts()).toContain("pty-2 输入");
+  expect(app.texts()).toContain("pty-3 等待");
+  await app.press("id:canvas-pty-3");
+  expect(app.texts()).toContain("pty-3 输入");
+  expect(app.texts()).toContain("pty-2 等待");
+  await app.press("label:关闭 服务");
+  expect(app.texts()).toContain("仅断开 2 个窗格，不会结束托管会话。");
+  await app.press("全部关闭");
+  expect(app.texts()).toContain("pty-1 输入");
+});
+
+test("restoring resident tabs focuses the saved leaf, keeps unrelated PTYs and rejects any partial duplicate", async () => {
+  const app = await open(entry, { ...desktop, host: { params: { identities: true } } });
+  await app.press("id:keep-pty-1");
+  const a = "a".repeat(64), b = "b".repeat(64), c = "c".repeat(64);
+  const layout = { backend: "herdr", name: "开发环境", active: 1, tabs: [
+    { title: "日志", current: c, root: c, maximized: false },
+    { title: "开发", current: b, root: split(a, a, b, "right"), maximized: true },
+  ] };
+  await app.host.send("restore", layout);
+  expect(app.texts()).toContain("3 标签 4 进程");
+  expect(app.texts()).toContain(`pty-4 herdr ${b}`);
+  expect(app.texts()).toContain("pty-4 已最大化 2/2");
+  await app.keyboard.press("ctrl+shift+j");
+  expect(app.texts()).toContain(`pty-3 herdr ${a}`);
+  await app.keyboard.press("ctrl+pageup");
+  expect(app.texts()).toContain(`pty-2 herdr ${c}`);
+  await app.keyboard.press("ctrl+shift+w");
+  await app.host.send("restore", layout);
+  expect(app.texts()).toContain("布局中有已打开的窗格。请先断开对应标签，再恢复布局。");
+  expect(app.texts()).toContain("2 标签 3 进程");
+  await app.keyboard.press("ctrl+pageup");
+  expect(app.texts()).toContain("pty-1 保留 1");
+});
+
+test("a Zellij reattach reuses the same PTY even from another tab and does not turn a split into a second attach", async () => {
+  const app = await open(entry, { ...desktop, host: { params: { identities: true } } });
+  await app.host.send("zellij", { name: "build", create: true });
+  await app.press("id:keep-pty-2");
+  await app.keyboard.press("ctrl+shift+d");
+  await app.host.send("zellij", { name: "other", create: false });
+  await app.host.send("zellij", { name: "build", create: false });
+  expect(app.texts()).toContain("pty-2 保留 1");
+  expect(app.texts()).toContain("pty-2 输入");
+  expect(app.texts()).toContain("3 标签 4 进程");
+  await app.keyboard.press("ctrl+shift+w");
+  await app.host.send("zellij", { name: "build", create: false });
+  expect(app.texts()).toContain("pty-5 输入");
 });

@@ -42,9 +42,15 @@ Herdr、HC、Rex 等自行管理终端的后端，以及远程原生客户端，
 
 ## 小橘终端原生版与鸣台会话共享
 
-[小橘终端原生版](https://github.com/ca-x/lazycat-neko-webshell/releases/tag/neko-terminal-v0.1.0)（`neko-terminal`）启动即进入本机 Shell，无需 LightOS、鸣台或登录。与下方旧版 Relay 客户端独立，不迁移旧配对。
+[小橘终端原生版 0.2.0](https://github.com/lazycat-contrib/lazycat-neko-webshell/releases/tag/neko-terminal-v0.2.0)（`neko-terminal`）提供 Linux x64、Windows x64 和 macOS Apple 芯片版。启动即进入本机 Shell，无需 LightOS、鸣台或登录。与下方旧版 Relay 客户端独立，不迁移旧配对。
+
+- **工作区**：可接入本机 hc（Herdr Core）和 Herdr，保存标签和分屏布局，重接仍在运行的会话。Herdr 支持管理工作区、标签和窗格。
+- **文件**：本机直接引用路径；从「SSH 主机」连接后可经 SFTP 浏览和新建目录、预览文本、多选引用、批量上传和下载另存。每批最多 32 个文件，单个传输不超过 64 MiB，不覆盖已有文件。
+- **插件**：已适配 7 项，包括多模型 AI 对话、会话历史和 TinyASR 离线听写。引用终端选区或可见内容只会加入草稿，不自动发送。详见[桌面操作指南](remoted/native/README.md)和[平台与插件对照](remoted/native/PARITY.md)。
 
 Linux 绿色版可选用鸣台发现设备。部署所有者在 WebShell 启用默认关闭的「鸣台会话共享」，选择一个已有的普通 WebShell Agent 窗格，通过 HTTPS 鸣枢网页授权入网。LPK 内置 `ming-cli`，无需 API Key；部署仍须支持创建 TUN。协议唤起不授予权限，需单独配对、核对指纹并批准。连接默认只读，发送一行输入前还需操作授权和控制权。本地输入可收回控制；停止共享不关闭原进程，重启不会自动共享。详见[绿色版注册与配对](remoted/native/README.md#linux-绿色版可选的鸣台联动)。
+
+**鸣台直连的文件权限与 SSH 不同**：只有支持文件授权的共享端才能接收上传，WebShell 0.16.11 暂不支持。需另行授权并取得当前终端控制权，只可上传至远端登录用户的 `~/MingUploads/`，不能浏览或下载。详见[文件传输](remoted/native/README.md#文件传输)。
 
 ## 旧版远程控制与 Relay 客户端
 

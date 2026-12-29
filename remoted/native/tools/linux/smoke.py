@@ -115,6 +115,22 @@ def read(name):
     return wait_for(lambda: path.is_file() and path.read_text().strip(), f'no shell output: {name}')
 
 
+# Switch centres in the standard 1100pt settings dialog, in registry order.
+DEFAULT_TOOLS = (199, 264, 329, 394)  # Files, Pomodoro, noise, Zellij.
+AI_CHAT = 459
+OPTIONAL_TOOLS = (AI_CHAT, 544, 609)
+
+
+def disable_default_tools():
+    enabled = pixel(970, DEFAULT_TOOLS[0])
+    assert enabled[0] > enabled[2] + 60, 'file transfer not enabled'
+    assert all(pixel(970, y) == enabled for y in DEFAULT_TOOLS), 'missing default tool'
+    assert all(pixel(970, y) != enabled for y in OPTIONAL_TOOLS), 'unexpected optional tool'
+    for y in DEFAULT_TOOLS:
+        click(980, y)
+    return enabled
+
+
 def chat():
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     import json
@@ -155,9 +171,8 @@ def chat():
     shot('settings')
     click(144, 340)  # Plugins
     shot('plugins')
-    click(980, 200)  # Disable file transfer.
-    click(980, 266)  # Disable Pomodoro.
-    click(980, 329)  # Enable AI Chat.
+    disable_default_tools()
+    click(980, AI_CHAT)
     shot('chat-enabled')
     press('Escape')
     wait_for(lambda: pixel(900, 600) == (30, 30, 46), 'settings not dismissed')
@@ -206,6 +221,22 @@ def chat():
             assert 'echo' not in str(calls[3]) and read('first') not in str(calls[3]), 'included unselected text'
             time.sleep(1)
             shot('chat-quoted')
+            click(788, 126)  # History
+            shot('chat-history')
+            click(316, 345)  # Start an independent conversation on the same model.
+            shot('chat-fresh')
+            click(448, 470)  # Quote visible context, rather than the old selection.
+            shot('chat-context')
+            assert len(calls) == 4, 'quoting the visible pane sent a request'
+            click(776, 512)  # Explicit send.
+            wait_for(lambda: len(calls) == 5, 'no context after explicit send')
+            messages = calls[4]['messages']
+            assert [m['role'] for m in messages] == ['system', 'user'], 'carried history across conversations'
+            context = messages[1]['content']
+            assert 'echo $$ > first' in context and '> warning' in context, context
+            assert read('first') not in context, 'sent non-visible shell state'
+            time.sleep(1)
+            shot('chat-context-complete')
         finally:
             server.shutdown()
     press('Escape')
@@ -213,7 +244,7 @@ def chat():
     time.sleep(.35)
     line('echo $$ > kept')
     assert read('first') == read('kept'), 'opening AI Chat changed the PTY'
-    print('PASS: GTK AI Chat, loopback model test, streamed multi-turn history, explicit quote and PTY isolation')
+    print('PASS: GTK AI Chat, loopback model test, isolated conversations, streaming, explicit selection/context and PTY isolation')
 
 
 def smoke():
@@ -240,10 +271,7 @@ def smoke():
     click(698, 306)  # Manage plugins from the default file tool.
     wait_for(lambda: pixel(970, 199)[0] > pixel(970, 199)[2] + 60, 'plugin settings did not appear')
     shot('manage')
-    enabled = pixel(970, 199)
-    assert pixel(970, 264) == enabled, 'expected both default plugins'
-    click(980, 200)  # Disable file transfer.
-    click(980, 265)  # Disable Pomodoro.
+    enabled = disable_default_tools()
     press('Escape')
     time.sleep(.35)
     click(66, 704)
@@ -252,7 +280,7 @@ def smoke():
     click(530, 416)
     wait_for(lambda: min(pixel(910, 300)) > 200, 'settings did not replace empty tools')
     shot('manage-empty')
-    assert pixel(970, 199) == pixel(970, 264) == pixel(970, 329) != enabled, 'expected all switches off'
+    assert all(pixel(970, y) != enabled for y in DEFAULT_TOOLS + OPTIONAL_TOOLS), 'expected all switches off'
     click(980, 265)  # Re-enable only Pomodoro for the timer check below.
     press('Escape')
     wait_for(lambda: pixel(900, 600) == (30, 30, 46), 'tools and settings stacked')
@@ -435,12 +463,12 @@ if __name__ == '__main__':
         raise SystemExit('Use a dedicated Xvfb display (NEKO_ISOLATED_XVFB=1)')
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--chat', action='store_true', help='test native AI Chat against a local model stub')
+    parser.add_argument('--package', type=Path, help='run the unpacked neko-terminal executable instead of a debug host')
     parser.add_argument('shots', nargs='?', type=Path)
     args = parser.parse_args()
     SHOTS = args.shots
     dpy = display.Display()
     assert not window(), 'refusing to send keys to an existing window'
-    host, = (ROOT / 'target/debug').glob('*-linux-host')
     with tempfile.TemporaryDirectory() as tmp:
         home = Path(tmp)
         (home / 'work').mkdir()
@@ -485,8 +513,16 @@ Path('reply').write_text(result)
             env['LD_LIBRARY_PATH'] = os.environ['NEKO_HOST_LIBS']
         env.update(HOME=tmp, SHELL=str(shell), PATH='/usr/bin:/bin', LANG='C.UTF-8', GDK_BACKEND='x11',
                    GTK_THEME='Adwaita')
-        proc = subprocess.Popen([host, '--bundle', ROOT / '.nsh/out/bundle.nshc', '--data-dir', home / 'data'],
-                                env=env, cwd=home)
+        (home / 'run').mkdir(mode=0o700)
+        env.update(XDG_RUNTIME_DIR=str(home / 'run'), XDG_CONFIG_HOME=str(home / 'config'),
+                   XDG_DATA_HOME=str(home / 'data'), XDG_CACHE_HOME=str(home / 'cache'),
+                   XDG_STATE_HOME=str(home / 'state'), GSETTINGS_BACKEND='memory')
+        if args.package:
+            command = [args.package.resolve(strict=True)]
+        else:
+            host, = (ROOT / 'target/debug').glob('*-linux-host')
+            command = [host, '--bundle', ROOT / '.nsh/out/bundle.nshc', '--data-dir', home / 'data']
+        proc = subprocess.Popen(command, env=env, cwd=home)
         try:
             win = wait_for(window, 'no NSH GTK window', timeout=20)
             (chat if args.chat else smoke)()

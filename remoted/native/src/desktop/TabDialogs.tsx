@@ -3,7 +3,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
   AlertDialogHeader, AlertDialogTitle, Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input,
 } from "nsh-longbridge";
-import { cleanTitle, type LocalTab } from "./local-workspace";
+import { cleanTitle, type LocalTab, type Pane } from "./local-workspace";
 import { leaves } from "./pane-layout";
 
 const width = () => Math.min(360, windowSize().width - 24);
@@ -25,7 +25,17 @@ export function RenameTab(props: { tab?: LocalTab; onClose: () => void; onRename
   );
 }
 
-export function CloseTab(props: { tab?: LocalTab; onCancel: () => void; onConfirm: () => void }) {
+export function CloseTab(props: { tab?: LocalTab; panes: Pane[]; onCancel: () => void; onConfirm: () => void }) {
+  function description() {
+    if (!props.tab) return "";
+    const ids = leaves(props.tab.root);
+    const resident = ids.every(id => {
+      const backend = props.panes.find(p => p.id === id)?.backend;
+      return backend === "hc" || backend === "herdr";
+    });
+    return resident ? `仅断开 ${ids.length} 个窗格，不会结束托管会话。`
+      : `将关闭 ${ids.length} 个终端，正在运行的任务可能会中断。`;
+  }
   return (
     <AlertDialog open={!!props.tab} accessibilityLabel="关闭所有窗格" onOpenChange={({ open, reason }) => {
       if (!open && reason !== "select") props.onCancel();
@@ -33,7 +43,7 @@ export function CloseTab(props: { tab?: LocalTab; onCancel: () => void; onConfir
       <AlertDialogContent size="sm" class="p-4 gap-3" style={{ width: width() }} overlayClass="bg-overlay/40">
         <AlertDialogHeader>
           <AlertDialogTitle>关闭标签中的所有窗格？</AlertDialogTitle>
-          <AlertDialogDescription>{`将关闭 ${props.tab ? leaves(props.tab.root).length : 0} 个终端，正在运行的任务可能会中断。`}</AlertDialogDescription>
+          <AlertDialogDescription>{description()}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel onPress={props.onCancel}>取消</AlertDialogCancel>

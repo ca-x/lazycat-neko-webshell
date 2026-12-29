@@ -2,7 +2,7 @@
 
 在 GitHub Actions 中手动运行 [Verify Neko native Unix desktops](../../.github/workflows/neko-native-unix.yml)。
 两个任务分别在 `macos-15`（Apple Silicon）和 `ubuntu-24.04`（x86-64）原生构建，不交叉编译。
-仅支持 `workflow_dispatch`，不签名、不公证、不上传产物、不发布。
+仅支持 `workflow_dispatch`，不会自动发布。默认不上传；勾选 `package`（本地追加 `--release`）使用 NSH 的发布优化并上传已验收的压缩包，保留 3 天。
 
 ## 本机复现
 
@@ -38,13 +38,14 @@ RUSTUP_TOOLCHAIN=1.101.0 PYTHONDONTWRITEBYTECODE=1 \
    模块锁、扩展锁、打包锁不得变化；测试锁仅允许 NSH 生成的 `-hack` 包为宿主合并特性而改变依赖边，
    包、版本、来源和校验值仍须一致。依赖更新时按 [Windows 锁维护说明](WINDOWS.md) 审核，不另建 Unix 锁。
 2. 对扩展执行 `cargo test --locked --lib -- local:: managed:: files:: remote:: observer:: session:: plugins::desktop::`。
-   托管后端用隔离的会话记录和模拟服务，不发现或修改用户会话。若有 OpenSSH `sftp-server`（Linux CI 安装 `openssh-sftp-server`），用管道和临时目录验证多块写入、不覆盖和清理，无需 sshd。Linux 直连测试走加密环回，不建立 TUN。
-   桌面插件测试覆盖 Rutis 启停、资源释放、番茄钟和诊断。AI Chat 通过 `127.0.0.1:0` 上的临时 TCP 服务
+   托管后端用隔离的会话记录和模拟服务，不发现或修改用户会话。若有 OpenSSH `sftp-server`（Linux CI 安装 `openssh-sftp-server`），用管道和临时目录验证目录浏览、预览、新建目录、多块写入、不覆盖和清理，无需 sshd。Linux 直连测试走加密环回，不建立 TUN。
+   桌面插件测试覆盖 Rutis 启停、资源释放、番茄钟、诊断、专注音效和 Zellij。AI Chat 通过 `127.0.0.1:0` 上的临时 TCP 服务
    验证三种协议、流式响应和取消，不使用真实密钥。随后执行 `nsh check`，逐个 `nsh test` 运行
+   `App.test.tsx`、`Workspace.test.tsx`、`Protocol.test.tsx`、`Zellij.test.tsx`、`WhiteNoise.test.tsx`、
    `TerminalWorkspace.test.tsx`、`Backends.test.tsx`、`Ssh.test.tsx`、`Remote.test.tsx`、`FileTransfer.test.tsx`、
    `Tools.test.tsx`、`Settings.test.tsx`、`AiChat.test.tsx` 和 `TinyAsr.test.tsx`。
    这些无界面测试模拟宿主交互，AI 和听写使用脚本化回复，不调用真实模型或麦克风；不自动发现其他集成测试。
-   为节约 CI 时间和磁盘，在快照内降低测试依赖优化、清理 dev 产物，打包用 `runner` 的低优化、无 LTO 配置。
+   为节约 CI 时间和磁盘，在快照内降低测试依赖优化、清理 dev 产物，仅默认验证使用 `runner` 的低优化、无 LTO 配置。
 3. `nsh package --target macos --arch arm64` 生成 `out/neko-terminal.app`。检查 `Info.plist` 的麦克风用途说明、
    应用 ID、版本和构建号、ICNS、`Contents/MacOS/nekoterminal` 的 ARM64 Mach-O 及 `Contents/Resources/nsh/`。
 4. `nsh package --target linux` 生成 `out/neko-terminal/` 和 `out/neko-terminal.tar.gz`。
@@ -52,9 +53,8 @@ RUSTUP_TOOLCHAIN=1.101.0 PYTHONDONTWRITEBYTECODE=1 \
    两个平台都逐字节比对本次编译的可执行文件、Agent SVG、主题目录 `themes/catalog.json`、三份字体和各自的许可，并检查 `app.json` 及非空的 `bundle.nshc`。
 
 5. 两个平台均通过 `tools/tinyasr.py` 在签名前从仓库根工作区构建并核对 `neko-tinyasr` 和四份许可。
-   macOS 将解码器放入 `Contents/MacOS`、许可放入 `Contents/Resources/licenses`；Linux 重建 tar.gz。
+   macOS 将解码器放入 `Contents/MacOS`、许可放入 `Contents/Resources/licenses`；Linux 将 NSH 生成的 `nekoterminal` 改名为 `neko-terminal`，同步更新 `.desktop` 并重建 tar.gz。
    不附带语言包。
+6. `--release` 模式下，macOS 对解码器和 `.app` 依次作 ad hoc 签名，保留麦克风权限，执行 `codesign --verify --deep --strict`，再用 `ditto` 生成 `out/neko-terminal.zip`。不是 Developer ID 签名，未经 Apple 公证。
 
-这里验证**未签名桌面包**，不启动桌面应用。NSH 0.10.1 会从 Unix 可执行文件名中移除连字符，
-得到 `nekoterminal`，与 Linux 鸣台绿色版交接要求的 `neko-terminal` 不同。此包不能直接替代绿色版进行交接验收。
-窗口、输入法、桌面拖放、真实 SSH 登录、跨设备鸣台联动需另行实机验证；Linux 专用 Xvfb 测试见 [README](README.md)。
+构建验证不启动桌面应用。Linux 绿色版可以另行进行用户级协议测试。窗口、输入法、桌面拖放、真实 SSH 登录、跨设备鸣台联动需另行实机验证；Linux 专用 Xvfb 测试见 [README](README.md)。
