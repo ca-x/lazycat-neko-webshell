@@ -1,3 +1,4 @@
+import { updatePluginFilters } from "./filters";
 import { renderVoiceSettingsView } from "../../settings/voice-view";
 import { renderPluginSettingsView, type PluginSettingsViewState } from "../../plugin-views";
 import { bindTabListKeyboard } from "../../settings-tabs";
@@ -42,6 +43,7 @@ function syncSettingsView(container: HTMLElement, state: PluginSettingsViewState
     pendingFocus.delete(container);
   }
   container.innerHTML = renderView(state, expanded);
+  updatePluginFilters(container);
   modalIdentities.set(container, modalIdentity);
   restoreModalDraft(container, draft);
   const hasModal = Boolean(container.querySelector('[aria-modal="true"]'));
@@ -60,6 +62,11 @@ function syncSettingsView(container: HTMLElement, state: PluginSettingsViewState
   if (!bookmark || !container.getClientRects().length) return;
   const replacement = Array.from(container.querySelectorAll<HTMLElement>(bookmark.tag))
     .find((element) => bookmark.attributes.every(([name, value]) => element.getAttribute(name) === value));
+  if (replacement?.closest(".plugin-item[hidden]")) {
+    container.closest("#pluginSettingsPanel")?.querySelector<HTMLElement>('[data-plugin-filter][aria-pressed="true"]')?.focus();
+    pendingFocus.delete(container);
+    return;
+  }
   if (replacement && !("disabled" in replacement && replacement.disabled)) {
     replacement.focus({ preventScroll: true });
     if (bookmark.selection && (replacement instanceof HTMLInputElement || replacement instanceof HTMLTextAreaElement)) {

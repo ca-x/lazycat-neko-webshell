@@ -467,6 +467,7 @@ async fn asr_requires_a_declared_enabled_plugin_and_runtime_rechecks_disable() {
         neko_plugin::ErrorCode::InvalidArgument
     );
     assert!(state.plugin.require_asr_provider("wechat-asr").is_err());
+    assert!(state.plugin.require_asr_provider("tinyasr").is_err());
     state
         .plugin
         .configure(&state, "wechat-asr", true, HashMap::new())

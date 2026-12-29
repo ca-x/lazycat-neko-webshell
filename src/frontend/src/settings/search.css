@@ -1,0 +1,73 @@
+.settings-search {
+  position: relative;
+  margin-inline-start: auto;
+  width: min(46%, 340px);
+  min-width: 0;
+  color: var(--muted);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--input-border);
+}
+.settings-search-field { display: flex; align-items: center; position: relative; border-radius: inherit; }
+.settings-search-field > svg { pointer-events: none; position: absolute; left: 12px; width: 16px; height: 16px; }
+.settings-search input {
+  appearance: none;
+  background: transparent;
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 36px;
+  border: 0;
+  border-radius: inherit;
+  font-size: 14px;
+  color: var(--text);
+}
+.settings-search-hint {
+  pointer-events: none;
+  position: absolute;
+  left: 36px;
+  right: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+}
+.settings-search input:not(:placeholder-shown) + span, .settings-search [hidden] { display: none; }
+.settings-search input::-webkit-search-cancel-button { display: none; }
+.settings-search .icon-button { position: absolute; right: 0; }
+.settings-search-popup {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 6px);
+  right: 0;
+  width: max(100%, 380px);
+  max-height: min(360px, calc(var(--app-viewport-height) - 120px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 5px;
+  border: 1px solid var(--component-border);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-deep);
+  font-size: 14px;
+  scrollbar-width: thin;
+}
+.settings-search-popup [role="option"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 46px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  line-height: 1.45;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.settings-search-popup [aria-selected="true"] { background: var(--accent-soft); color: var(--accent-fg); }
+.settings-search-popup small { color: var(--muted); font-size: 12px; max-width: 48%; text-align: end; }
+.settings-search-popup p { margin: 14px; line-height: 1.5; }
+@media (hover: hover) and (pointer: fine) {
+  .settings-search-popup [role="option"]:hover { box-shadow: inset 0 0 0 1px var(--accent-border); }
+}

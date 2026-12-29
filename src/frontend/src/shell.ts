@@ -1,3 +1,5 @@
+import { renderPluginFilters } from "./plugins/settings/filters";
+import { renderSettingsSearch } from "./settings/search-view";
 import { renderFontsSettingsView } from "./settings/fonts-view";
 import { renderRemoteControlSettings } from "./remote-control/settings-view";
 import { renderThemesSettingsView } from "./settings/themes-view";
@@ -324,6 +326,7 @@ export function renderShell(app: HTMLElement): ShellElements {
         <div class="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
           <header class="settings-header">
             <h2 id="settingsTitle" data-i18n="action.settings">Settings</h2>
+            ${renderSettingsSearch()}
             <button class="icon-button" id="closeSettings" type="button" aria-label="Close settings" title="Close settings" data-i18n-aria="action.closeSettings" data-i18n-title="action.closeSettings">
               <i data-lucide="x"></i>
             </button>
@@ -400,12 +403,7 @@ export function renderShell(app: HTMLElement): ShellElements {
 
             <section class="settings-section" id="pluginSettingsPanel" data-settings-panel="plugins" role="tabpanel" aria-labelledby="settings-tab-plugins" hidden>
               ${renderSettingsSectionIntro("plugins")}
-              <div class="settings-section-head">
-                <div class="settings-group-title" data-i18n="section.plugins">Tools</div>
-                <button class="icon-button" id="refreshPlugins" type="button" aria-label="Refresh tools" title="Refresh tools" data-i18n-aria="action.refreshPlugins" data-i18n-title="action.refreshPlugins">
-                  <i data-lucide="refresh-cw"></i>
-                </button>
-              </div>
+              ${renderPluginFilters()}
               <div class="plugin-list" id="pluginList" role="list"></div>
               <p id="pluginStatus" class="field-status" role="status" aria-live="polite"></p>
             </section>

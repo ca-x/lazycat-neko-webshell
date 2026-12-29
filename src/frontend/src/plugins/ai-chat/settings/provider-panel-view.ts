@@ -3,10 +3,10 @@ import { activeAiProviderProfile, aiProviderLabel } from "./helpers";
 import type { AIAccessSettingsRenderState } from "./types";
 
 export function renderAIProviderSettingsPanel(state: AIAccessSettingsRenderState): string {
-  const maskedKey = state.apiKey ? "••••••••" : state.tr("status.noTarget");
+  const maskedKey = state.apiKey ? "••••••••" : "";
   const provider = aiProviderLabel(state.provider, state.tr);
   const activeProfile = activeAiProviderProfile(state.profiles, state.activeProfileId);
-  const profileName = activeProfile?.name || state.tr("status.noTarget");
+  const profileName = activeProfile?.name || state.tr("ai.noProvider");
   return `
     <div class="ai-config-summary" role="tabpanel">
       <div class="ai-config-summary-row">
@@ -15,9 +15,7 @@ export function renderAIProviderSettingsPanel(state: AIAccessSettingsRenderState
           <small>${escapeHtml(provider)}</small>
         </span>
         <span class="ai-config-summary-meta">
-          <span>${escapeHtml(state.model || state.tr("status.noTarget"))}</span>
-          <span>${escapeHtml(state.baseUrl || state.tr("status.noTarget"))}</span>
-          <span>${escapeHtml(maskedKey)}</span>
+          ${[state.model, state.baseUrl, maskedKey].filter(Boolean).map(value => `<span>${escapeHtml(value)}</span>`).join("")}
         </span>
         <span class="ai-config-summary-actions">
           <button class="command-button" type="button" data-ai-config-open="ai" data-ai-profile-id="${escapeAttr(activeProfile?.id ?? "")}" ${state.disabled || !activeProfile ? "disabled" : ""}>

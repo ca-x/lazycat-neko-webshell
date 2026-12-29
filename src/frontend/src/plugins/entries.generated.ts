@@ -14,6 +14,7 @@ import { createEntry as rex, renderSettings as rexSettings, isSettingsOpen as re
 import { createEntry as terminal_diagnostics, renderSettings as terminal_diagnosticsSettings, isSettingsOpen as terminal_diagnosticsSettingsOpen, type EntryResources as terminal_diagnosticsResources } from "./terminal-diagnostics/entry.ts";
 import { createEntry as terminal_mcp, renderSettings as terminal_mcpSettings, isSettingsOpen as terminal_mcpSettingsOpen, type EntryResources as terminal_mcpResources } from "./terminal-mcp/entry.ts";
 import { createEntry as terminal_transfer, renderSettings as terminal_transferSettings, isSettingsOpen as terminal_transferSettingsOpen, type EntryResources as terminal_transferResources } from "./terminal-transfer/entry.ts";
+import { createEntry as tinyasr, renderSettings as tinyasrSettings, isSettingsOpen as tinyasrSettingsOpen, type EntryResources as tinyasrResources } from "./tinyasr/entry.ts";
 import { createEntry as wechat_asr, renderSettings as wechat_asrSettings, isSettingsOpen as wechat_asrSettingsOpen, type EntryResources as wechat_asrResources } from "./wechat-asr/entry.ts";
 import { createEntry as white_noise, renderSettings as white_noiseSettings, isSettingsOpen as white_noiseSettingsOpen, type EntryResources as white_noiseResources } from "./white-noise/entry.ts";
 import { createEntry as zellij, renderSettings as zellijSettings, isSettingsOpen as zellijSettingsOpen, type EntryResources as zellijResources } from "./zellij/entry.ts";
@@ -30,6 +31,7 @@ export type BuiltinPluginResources = {
   "terminal-diagnostics": terminal_diagnosticsResources;
   "terminal-mcp": terminal_mcpResources;
   "terminal-transfer": terminal_transferResources;
+  "tinyasr": tinyasrResources;
   "wechat-asr": wechat_asrResources;
   "white-noise": white_noiseResources;
   "zellij": zellijResources;
@@ -48,6 +50,7 @@ export function createBuiltinPluginEntries(resources: BuiltinPluginResources): M
     terminal_diagnostics(resources["terminal-diagnostics"]),
     terminal_mcp(resources["terminal-mcp"]),
     terminal_transfer(resources["terminal-transfer"]),
+    tinyasr(resources["tinyasr"]),
     wechat_asr(resources["wechat-asr"]),
     white_noise(resources["white-noise"]),
     zellij(resources["zellij"]),
@@ -67,6 +70,7 @@ export const pluginSettings: Record<string, { render: (plugin: PluginDescriptor,
   "terminal-diagnostics": { render: terminal_diagnosticsSettings, open: terminal_diagnosticsSettingsOpen },
   "terminal-mcp": { render: terminal_mcpSettings, open: terminal_mcpSettingsOpen },
   "terminal-transfer": { render: terminal_transferSettings, open: terminal_transferSettingsOpen },
+  "tinyasr": { render: tinyasrSettings, open: tinyasrSettingsOpen },
   "wechat-asr": { render: wechat_asrSettings, open: wechat_asrSettingsOpen },
   "white-noise": { render: white_noiseSettings, open: white_noiseSettingsOpen },
   "zellij": { render: zellijSettings, open: zellijSettingsOpen },

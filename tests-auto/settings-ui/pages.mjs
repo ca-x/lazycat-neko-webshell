@@ -131,9 +131,9 @@ export async function runSettingsPagesScenario() {
         }
         break;
       case "plugins": {
-        await wait('document.querySelectorAll("[data-plugin-toggle]").length === 10');
+        await wait('document.querySelectorAll("[data-plugin-toggle]").length === 11');
         const ids = await evaluate('Array.from(document.querySelectorAll("[data-plugin-settings]"), e => e.dataset.pluginSettings)');
-        assert.deepEqual(ids, ["ai-chat", "public-tunnel", "terminal-mcp", "terminal-transfer", "wechat-asr", "white-noise"]);
+        assert.deepEqual(ids, ["ai-chat", "public-tunnel", "terminal-mcp", "terminal-transfer", "tinyasr", "wechat-asr", "white-noise"]);
         for (const plugin of ids) {
           const selector = `[data-plugin-settings="${plugin}"]`;
           const summary = selector + " > summary";

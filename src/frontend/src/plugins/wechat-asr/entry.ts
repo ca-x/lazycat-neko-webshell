@@ -1,4 +1,4 @@
-import "./styles.css";
+import "../asr/model.css";
 import type { PluginDescriptor } from "../../gen/lazycat/webshell/v1/capability_pb";
 import type { PluginSettingsViewState } from "../../plugin-views";
 import type { createWeChatAsrController } from "./controller";

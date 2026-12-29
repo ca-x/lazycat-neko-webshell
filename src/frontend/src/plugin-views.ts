@@ -29,6 +29,7 @@ type Translate = (key: MessageKey, values?: Record<string, string | number>) => 
 export type PluginSettingsViewState = {
   plugins: PluginDescriptor[];
   pluginsLoading: boolean;
+  tinyAsr?: import("./plugins/tinyasr/controller").TinyAsrState;
   wechatAsr?: import("./plugins/wechat-asr/controller").WeChatAsrState;
   savingPluginIds: Set<string>;
   aiAccess: AIAccessSettingsViewState;
@@ -56,15 +57,14 @@ function renderPluginSetting(plugin: PluginDescriptor, state: PluginSettingsView
   const entry = pluginSettings[plugin.id];
   const settingsTool = entry?.render(plugin, state) ?? "";
   const open = expanded || Boolean(entry?.open(state));
+  const heading = `<span class="plugin-content">
+    <span class="plugin-icon" title="${escapeAttr(meta.join(" · "))}"><i data-lucide="${escapeAttr(pluginIcon(plugin.id))}" aria-hidden="true"></i></span>
+    <span class="plugin-name">${escapeHtml(name)}</span>
+    <span class="plugin-description">${escapeHtml(pluginDescription(plugin, state.tr))}</span>
+    ${settingsTool ? `<span class="plugin-config-action"><span>${escapeHtml(state.tr("settings.pluginConfigure"))}</span><i data-lucide="chevron-down" aria-hidden="true"></i></span>` : ""}
+  </span>`;
   return `
-    <div class="plugin-item" role="listitem" data-enabled="${plugin.enabled}" aria-busy="${saving}">
-      <div class="plugin-content">
-        <div class="plugin-title-row">
-          <span class="plugin-icon"><i data-lucide="${escapeAttr(pluginIcon(plugin.id))}" aria-hidden="true"></i></span>
-          <span class="plugin-name">${escapeHtml(name)}</span>
-        </div>
-        <p class="plugin-description">${escapeHtml(pluginDescription(plugin, state.tr))}</p>
-      </div>
+    <div class="plugin-item" role="listitem" data-plugin-id="${escapeAttr(plugin.id)}" data-enabled="${plugin.enabled}" aria-busy="${saving}">
       <label class="switch plugin-switch">
         <input
           type="checkbox"
@@ -76,9 +76,9 @@ function renderPluginSetting(plugin: PluginDescriptor, state: PluginSettingsView
         <span>${escapeHtml(status)}</span>
       </label>
       ${settingsTool ? `<details class="plugin-configuration" data-plugin-settings="${escapeAttr(plugin.id)}" ${open ? "open" : ""}>
-        <summary role="button" data-plugin-config-toggle="${escapeAttr(plugin.id)}" aria-expanded="${open}" aria-label="${escapeAttr(`${name}: ${state.tr("settings.pluginConfigure")}`)}"><span>${escapeHtml(state.tr("settings.pluginConfigure"))}</span><i data-lucide="chevron-down" aria-hidden="true"></i></summary>
-        <div class="plugin-configuration-body"><div class="plugin-meta">${meta.map((item) => `<span>${escapeHtml(item)}</span>`).join("")}</div>${settingsTool}</div>
-      </details>` : ""}
+        <summary data-plugin-config-toggle="${escapeAttr(plugin.id)}" aria-expanded="${open}" aria-label="${escapeAttr(`${name}: ${state.tr("settings.pluginConfigure")}`)}">${heading}</summary>
+        <div class="plugin-configuration-body">${settingsTool}</div>
+      </details>` : heading}
     </div>
   `;
 }

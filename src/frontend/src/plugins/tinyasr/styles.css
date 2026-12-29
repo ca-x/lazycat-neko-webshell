@@ -1,0 +1,4 @@
+.tinyasr-settings .field { display: grid; flex: 1 1 240px; min-width: 0; gap: 6px; margin: 12px 0 0; }
+.tinyasr-settings select { width: 100%; min-width: 0; text-overflow: ellipsis; min-height: 40px; }
+.tinyasr-settings .asr-model-row:has(select) { align-items: end; }
+.tinyasr-settings .settings-help a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }

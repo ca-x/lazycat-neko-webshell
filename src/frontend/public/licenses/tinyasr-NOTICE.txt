@@ -1,0 +1,18 @@
+TinyASR offline speech recognition
+
+neko-tinyasr is a standalone CLI, distributed under the GNU GPL version 3
+or later, with no warranty. See tinyasr-GPL-3.0.txt. Its corresponding source,
+including Cargo.lock and scripts/build-release.sh, is available at no charge:
+https://github.com/ca-x/lazycat-neko-webshell/tree/v0.16.11/crates/tinyasr-cli
+https://github.com/ca-x/lazycat-neko-webshell/archive/refs/tags/v0.16.11.tar.gz
+Build with: cargo build --release --locked -p neko-tinyasr
+
+- tinyasr 0.1.0 by dkaraush, GNU GPL version 3 or later (tinyasr-GPL-3.0.txt).
+  Source: https://crates.io/crates/tinyasr/0.1.0
+- Optional language packs, not bundled: GNU GPL version 3 or later with the
+  upstream additional permission in tinyasr-models-EXCEPTION.txt.
+  https://github.com/dkaraush/tinyasr/tree/8bdecc4d2bdd3eb53f3c7961372f8b102ea86dd0/models
+- Silero VAD by the Silero Team, MIT (silero-vad-MIT.txt).
+  https://github.com/snakers4/silero-vad
+  Bundled unchanged from models/silero_vad.onnx.gz at the above revision.
+  SHA-256: 4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13

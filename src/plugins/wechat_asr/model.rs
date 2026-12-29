@@ -2,9 +2,8 @@
 use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
 
+use crate::plugin::asr::model::verify;
 use anyhow::{Context, Result, bail};
-use futures::StreamExt;
-use sha2::{Digest, Sha256};
 use zip::ZipArchive;
 
 pub(super) const URL: &str = "https://download.z.weixin.qq.com/publish_words/v1/ime_asr_decoder_model/20260710220526250_ime_asr_decoder_model.apk";
@@ -22,45 +21,7 @@ pub(super) fn ready(dir: &Path) -> bool {
         && std::fs::metadata(dir.join(DICT)).is_ok_and(|m| m.is_file() && m.len() == 129_706)
 }
 pub(super) async fn download() -> Result<Vec<u8>> {
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(std::time::Duration::from_secs(15))
-        .timeout(std::time::Duration::from_mins(3))
-        .build()?;
-    let response = client.get(URL).send().await?.error_for_status()?;
-    if response
-        .content_length()
-        .is_some_and(|size| size != SIZE as u64)
-    {
-        bail!("unexpected model package length");
-    }
-    let mut stream = response.bytes_stream();
-    let mut bytes = Vec::with_capacity(SIZE);
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk?;
-        if chunk.len() > SIZE.saturating_sub(bytes.len()) {
-            bail!("model package exceeds its pinned size");
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-    verify(&bytes, SIZE, SHA256)?;
-    Ok(bytes)
-}
-fn verify(bytes: &[u8], size: usize, expected: &str) -> Result<()> {
-    let digest = Sha256::digest(bytes);
-    let matches_hash = expected.len() == digest.len() * 2
-        && digest
-            .iter()
-            .zip(expected.as_bytes().as_chunks::<2>().0)
-            .all(|(byte, pair)| {
-                const HEX: &[u8; 16] = b"0123456789abcdef";
-                *pair == [HEX[usize::from(byte >> 4)], HEX[usize::from(byte & 15)]]
-            });
-    if bytes.len() != size || !matches_hash {
-        bail!("model integrity check failed");
-    }
-    Ok(())
+    crate::plugin::asr::model::download(URL, SIZE).await
 }
 pub(super) fn verify_installed(dir: &Path) -> Result<()> {
     if !ready(dir) {

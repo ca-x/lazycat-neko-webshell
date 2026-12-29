@@ -710,16 +710,6 @@ body.mobile-keyboard-visible {
     grid-template-columns: 1fr;
   }
 
-  .plugin-item {
-    grid-template-columns: 1fr;
-    align-items: stretch;
-  }
-
-  .plugin-switch {
-    justify-content: flex-start;
-    min-width: 0;
-  }
-
   .plugin-action-row {
     grid-template-columns: 1fr;
   }

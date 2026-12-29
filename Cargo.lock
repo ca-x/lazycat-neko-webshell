@@ -2227,7 +2227,7 @@ dependencies = [
 
 [[package]]
 name = "lazycat-neko-webshell"
-version = "0.16.10"
+version = "0.16.11"
 dependencies = [
  "anyhow",
  "async-openai",
@@ -2240,6 +2240,7 @@ dependencies = [
  "capnp-rpc",
  "connectrpc",
  "connectrpc-build",
+ "flate2",
  "futures",
  "headers",
  "hostname",
@@ -2274,6 +2275,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.0",
  "socket2 0.6.5",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tokio-tungstenite 0.30.0",
@@ -2630,6 +2632,16 @@ dependencies = [
 [[package]]
 name = "neko-terminal-reply-filter"
 version = "0.1.0"
+
+[[package]]
+name = "neko-tinyasr"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "flate2",
+ "sha2 0.11.0",
+ "tinyasr",
+]
 
 [[package]]
 name = "ngrok"
@@ -4741,6 +4753,12 @@ dependencies = [
  "num-conv",
  "time-core",
 ]
+
+[[package]]
+name = "tinyasr"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "535bb570b41437c9e33f180bcd2a36182c0c6a312b115cfb6cdaa7f48ab85a22"
 
 [[package]]
 name = "tinystr"

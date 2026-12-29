@@ -77,6 +77,7 @@ export default defineConfig({
     host: "127.0.0.1",
     port: 5173,
     proxy: {
+      "/api/plugins/tinyasr/model": "http://127.0.0.1:8080",
       "/api/secret-files": "http://127.0.0.1:8080",
       "/lazycat.webshell.v1.CapabilityService": "http://127.0.0.1:8080",
       "/ws": {

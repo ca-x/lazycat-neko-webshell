@@ -9,8 +9,27 @@ export async function runAsrProviderScenario() {
   let ready = false, attempts = 0;
   let recordingServer;
   const calls = [];
-  const server = await createSettingsUiPreview(0, { invokePlugin: async body => {
+  let active, upload;
+  const tinyStatus = () => ({
+    ready: Boolean(active), active,
+    source: `https://raw.githubusercontent.com/dkaraush/tinyasr/${"a".repeat(40)}/models/`,
+    models: [
+      { id: "zh", compressedBytes: 3, bytes: 4, languages: ["zh-Hans", "zh-Hant"] },
+      { id: "ja", compressedBytes: 5, bytes: 6, languages: ["ja"] },
+    ],
+  });
+  const server = await createSettingsUiPreview(0, { uploadTinyAsr(request, data) {
+    upload = { type: request.headers["content-type"], data };
+    active = { modelId: "ja", language: "ja" };
+    return tinyStatus();
+  }, invokePlugin: async body => {
     calls.push(body);
+    if (body.pluginId === "tinyasr") {
+      if (body.operation === "download") active = { modelId: body.metadata.modelId, language: "zh-Hans" };
+      if (body.operation === "language") active = { modelId: body.metadata.modelId, language: body.metadata.language };
+      if (body.operation === "remove") active = undefined;
+      return { payload: Buffer.from(JSON.stringify(tinyStatus())).toString("base64"), contentType: "application/json" };
+    }
     assert.equal(body.pluginId, "wechat-asr");
     assert.equal(body.sessionId ?? "", "");
     if (body.operation === "download") {
@@ -88,6 +107,41 @@ export async function runAsrProviderScenario() {
     assert.equal(ready, false);
     assert.equal(calls.filter(call => call.operation === "download").length, 2);
     assert.equal(calls.filter(call => call.operation === "remove").length, 1);
+    await click("[data-plugin-settings=tinyasr] summary");
+    assert.equal(await evaluate('document.querySelector("[data-tinyasr-action=status]").disabled'), true);
+    await click("[data-plugin-toggle=tinyasr]");
+    await wait('document.querySelector("[data-tinyasr-pack]")?.disabled===false');
+    assert.deepEqual(calls.filter(c => c.pluginId === "tinyasr").map(c => c.operation), ["status"]);
+    await browser.command(["select", "[data-tinyasr-pack]", "ja"]);
+    assert.equal(await evaluate('document.querySelector(".tinyasr-settings a").href.endsWith("/ja.tzf.gz")'), true);
+    await browser.command(["select", "[data-tinyasr-pack]", "zh"]);
+    await click("[data-tinyasr-action=download]");
+    await wait('document.querySelector("[data-tinyasr-language]")?.value==="zh-Hans"');
+    await browser.command(["select", "[data-tinyasr-language]", "zh-Hant"]);
+    await wait('document.querySelector("[data-tinyasr-language]")?.disabled===false');
+    assert.deepEqual(active, { modelId: "zh", language: "zh-Hant" });
+    await evaluate('document.querySelector("[data-plugin-settings=tinyasr]").scrollIntoView({block:"start"})');
+    await browser.screenshot(artifacts + "tinyasr-mobile.png");
+    assert.equal(await evaluate('Array.from(document.querySelectorAll(".settings-panels, .tinyasr-settings")).every(el=>el.scrollWidth<=el.clientWidth)'), true);
+    const sendFile = size => evaluate(`(() => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([new Uint8Array(${size})], "model.tzf.gz"));
+      const input = document.querySelector("[data-tinyasr-file]");
+      input.files = transfer.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`);
+    await sendFile(2);
+    await wait('document.querySelector(".tinyasr-settings [role=alert]")');
+    assert.equal(upload, undefined);
+    await sendFile(5);
+    await wait('document.querySelector("[data-tinyasr-pack]")?.value==="ja"');
+    assert.deepEqual(upload, { type: "application/octet-stream", data: Buffer.alloc(5) });
+    await click("[data-tinyasr-action=confirm-remove]");
+    assert.equal(active.modelId, "ja");
+    await click("[data-tinyasr-action=remove]");
+    await wait('!document.querySelector("[data-tinyasr-action=confirm-remove]") && !document.querySelector("[data-tinyasr-pack]").disabled');
+    assert.equal(active, undefined);
+    assert.deepEqual(calls.filter(c => c.pluginId === "tinyasr").map(c => c.operation), ["status", "download", "language", "remove"]);
     recordingServer = await createServer({ configFile: false, cacheDir: "node_modules/.vite-asr-fixture", root: fileURLToPath(new URL("../../", import.meta.url)), server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
     await recordingServer.listen();
     await browser.navigate(`http://127.0.0.1:${recordingServer.httpServer.address().port}/tests-auto/asr-providers/fixture.html`);

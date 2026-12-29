@@ -269,6 +269,25 @@ export const BUILTIN_PLUGINS = [
     }
   },
   {
+    "id": "tinyasr",
+    "frontend": {
+      "entry": "tinyasr/entry.ts",
+      "tool": false,
+      "icon": "mic",
+      "nameKey": "plugin.tinyAsr.name",
+      "descriptionKey": "plugin.tinyAsr.description"
+    },
+    "resources": [
+      "asr-models",
+      "ui"
+    ],
+    "configuration": {
+      "version": 1,
+      "metadata": {},
+      "preferences": []
+    }
+  },
+  {
     "id": "wechat-asr",
     "frontend": {
       "entry": "wechat-asr/entry.ts",
@@ -345,6 +364,7 @@ export const PLUGIN_IDS = {
   "TERMINAL_DIAGNOSTICS": "terminal-diagnostics",
   "TERMINAL_MCP": "terminal-mcp",
   "TERMINAL_TRANSFER": "terminal-transfer",
+  "TINYASR": "tinyasr",
   "WECHAT_ASR": "wechat-asr",
   "WHITE_NOISE": "white-noise",
   "ZELLIJ": "zellij"

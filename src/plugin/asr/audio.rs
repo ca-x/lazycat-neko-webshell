@@ -2,10 +2,17 @@
 use neko_plugin::PluginError;
 use wowtype_voice::audio::Resampler;
 
-pub(super) const MAX_SECONDS: usize = 60;
+pub(crate) const MAX_SECONDS: usize = 60;
 const MAX_UPLOAD: usize = 25 * 1024 * 1024;
 
-pub(super) fn pcm(bytes: &[u8]) -> Result<Vec<i16>, PluginError> {
+pub(crate) fn require_wav(content_type: &str) -> Result<(), PluginError> {
+    match content_type.split(';').next().unwrap_or_default().trim() {
+        "audio/wav" | "audio/wave" | "audio/x-wav" => Ok(()),
+        _ => Err(invalid("local ASR requires WAV recording format")),
+    }
+}
+
+pub(crate) fn pcm(bytes: &[u8]) -> Result<Vec<i16>, PluginError> {
     if bytes.len() > MAX_UPLOAD {
         return Err(PluginError::resource_exhausted(
             "voice recording exceeds 25 MiB",

@@ -1,3 +1,7 @@
+@import "./search.css";
+@import "../plugins/settings/list.css";
+@import "../plugins/ai-chat/settings/summary.css";
+
 /* Keep the terminal visible while adjusting its appearance. The overlay
    continues to handle input and dismissal as a modal. */
 .settings-page:has(
@@ -19,7 +23,7 @@
 .settings-header {
   min-height: 64px;
   margin: 0;
-  padding: 10px 24px;
+  padding: 10px 16px 10px 24px;
   border-bottom: 1px solid var(--line-soft);
 }
 
@@ -27,7 +31,7 @@
 
 .settings-layout {
   display: grid;
-  grid-template-columns: 176px minmax(0, 1fr);
+  grid-template-columns: 188px minmax(0, 1fr);
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
@@ -57,12 +61,22 @@
   line-height: 1.4;
 }
 
-.settings-main-tabs button > svg { width: 17px; height: 17px; }
+.settings-main-tabs button > svg { width: 18px; height: 18px; }
+.settings-main-tabs button[aria-selected="true"] { font-weight: 600; }
+@media (min-width: 761px) {
+  .settings-main-tabs :is([data-settings-tab="fonts"], [data-settings-tab="voice"]) { margin-top: 12px; }
+}
+.settings-header h2 { font-size: 18px; }
+.settings-dialog :is(input, textarea, select, button) { font-family: inherit; }
+.settings-dialog :is(select, .field > input:not([type="checkbox"]), .command-button) { font-size: 14px; }
+.settings-dialog .field > span, .settings-dialog .switch:not(.plugin-switch) > span { color: var(--text); }
+.settings-dialog .settings-section > .switch { flex-direction: row-reverse; justify-content: space-between; margin: 0; min-height: 60px; cursor: pointer; }
+.settings-section > .switch + .settings-disclosures { margin-top: 0; border-top: 1px solid var(--line-soft); }
 .settings-panels { min-height: 0; padding: 24px 28px 32px; scroll-padding-block: 24px; }
 .settings-section { position: relative; padding: 0; }
-.settings-panel-intro { margin-bottom: 24px; padding-right: 44px; }
+.settings-panel-intro { margin-bottom: 16px; }
 .settings-panel-intro h3 { margin: 0; color: var(--text); font-size: 20px; font-weight: 600; line-height: 1.35; }
-.settings-panel-intro p { margin: 8px 0 0; color: var(--muted); font-size: 13px; line-height: 1.65; }
+.settings-panel-intro p { margin: 5px 0 0; color: var(--muted); font-size: 13px; line-height: 1.65; }
 
 .settings-section > .field {
   grid-template-columns: 156px minmax(0, 1fr);
@@ -81,25 +95,7 @@
 .settings-dialog .settings-help { font-size: 13px; line-height: 1.6; }
 .settings-dialog .switch { min-height: 44px; }
 .settings-dialog .switch > span { font-size: 13px; line-height: 1.5; }
-.settings-dialog .ai-config-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.settings-dialog .settings-section-head { position: absolute; top: -4px; right: 0; margin: 0; }
-.settings-dialog .settings-section-head .settings-group-title { display: none; }
-.settings-dialog .settings-section-head .icon-button { width: 44px; height: 44px; }
-.settings-dialog .settings-section-head .icon-button::after { inset: 0; }
-
-.plugin-list { gap: 12px; margin-top: 0; }
-.plugin-item { gap: 0; align-items: start; padding: 0; border-radius: var(--radius-md); background: var(--surface); box-shadow: none; }
-.plugin-item:hover { border-color: var(--component-border); background: var(--surface); }
-.plugin-content { padding: 18px 16px 14px; }
-.plugin-name { white-space: normal; font-size: 14px; line-height: 1.45; }
-.plugin-icon { width: 24px; height: 24px; border: 0; border-radius: 0; background: transparent; color: var(--muted); }
-.plugin-icon svg { width: 18px; height: 18px; }
-.plugin-description { margin-top: 8px; font-size: 13px; line-height: 1.6; }
-.plugin-meta { gap: 0; margin-top: 8px; }
-.plugin-meta span { border: 0; border-radius: 0; background: none; color: var(--muted); font-size: 12px; padding: 0; line-height: 1.5; }
-.plugin-meta span + span::before { content: "·"; margin-inline: 8px; color: var(--muted); }
-.plugin-switch { align-self: start; justify-content: flex-end; min-width: 104px; min-height: 48px; margin: 8px 0 0; padding-right: 16px; gap: 8px; }
-.plugin-switch input {
+:is(.plugin-switch, .ai-voice-enable-row, .settings-section > .switch) input[type="checkbox"] {
   appearance: none;
   position: relative;
   flex: 0 0 40px;
@@ -111,7 +107,7 @@
   background: var(--surface-2);
   cursor: pointer;
 }
-.plugin-switch input::before {
+:is(.plugin-switch, .ai-voice-enable-row, .settings-section > .switch) input[type="checkbox"]::before {
   content: "";
   position: absolute;
   top: 3px;
@@ -123,32 +119,9 @@
   transform: translateX(0);
   transition: transform var(--motion-press) var(--ease-out);
 }
-.plugin-switch input:checked { background: var(--accent); border-color: var(--accent); }
-.plugin-switch input:checked::before { background: var(--primary-fg); transform: translateX(16px); }
-.plugin-switch input:disabled { opacity: .6; cursor: progress; }
-
-.plugin-configuration { grid-column: 1 / -1; min-width: 0; border-top: 1px solid var(--line-soft); }
-.plugin-configuration summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 44px;
-  padding: 10px 18px;
-  color: var(--accent-fg);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.5;
-  list-style: none;
-  cursor: pointer;
-  user-select: none;
-}
-.plugin-configuration summary::-webkit-details-marker { display: none; }
-.plugin-configuration summary svg { width: 16px; height: 16px; transition: transform var(--motion-press) var(--ease-out); }
-.plugin-configuration[open] > summary svg { transform: rotate(180deg); }
-.plugin-configuration-body { min-width: 0; padding: 0 18px 18px; }
-.plugin-configuration-body > .plugin-tool { margin-top: 0; border-top: 0; padding-top: 12px; }
-.plugin-configuration-body .plugin-subsettings { margin: 0; padding-top: 8px; }
+:is(.plugin-switch, .ai-voice-enable-row, .settings-section > .switch) input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
+:is(.plugin-switch, .ai-voice-enable-row, .settings-section > .switch) input[type="checkbox"]:checked::before { background: var(--primary-fg); transform: translateX(16px); }
+:is(.plugin-switch, .ai-voice-enable-row, .settings-section > .switch) input[type="checkbox"]:disabled { opacity: .6; cursor: progress; }
 
 .plugin-sidebar { width: min(580px, calc(100vw - 20px)); grid-template-columns: 90px minmax(0, 1fr); }
 .plugin-tool-tabs { min-height: 0; overflow-y: auto; gap: 4px; padding: 8px 6px; }
@@ -169,16 +142,15 @@
 
 @media (hover: hover) and (pointer: fine) {
   .settings-main-tabs button:not([aria-selected="true"]):hover,
-  .plugin-tool-tabs button:not([aria-selected="true"]):hover,
-  .plugin-configuration summary:hover { background: var(--surface-2); color: var(--text); }
+  .plugin-tool-tabs button:not([aria-selected="true"]):hover { background: var(--surface-2); color: var(--text); }
 }
 
-.webshell[data-overlay-input="keyboard"] :is(.settings-page, .settings-dialog, .plugin-sidebar, .plugin-configuration summary svg),
-.webshell[data-overlay-input="keyboard"] .plugin-switch input::before { transition-duration: 0ms; }
+.webshell[data-overlay-input="keyboard"] :is(.settings-page, .settings-dialog, .plugin-sidebar, .plugin-config-action svg),
+.webshell[data-overlay-input="keyboard"] :is(.plugin-switch, .ai-voice-enable-row, .settings-section > .switch) input[type="checkbox"]::before { transition-duration: 0ms; }
 .webshell[data-overlay-input="keyboard"] :is(.settings-dialog, .plugin-sidebar) button:active { transform: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .plugin-switch input::before, .plugin-configuration summary svg { transition: none; }
+  :is(.plugin-switch, .ai-voice-enable-row, .settings-section > .switch) input[type="checkbox"]::before, .plugin-config-action svg { transition: none; }
 }
 
 /* A quiet list of tasks: details appear only after the user asks for them. */
@@ -207,8 +179,10 @@
 .settings-disclosure-description { color: var(--muted); font-size: 12px; line-height: 1.5; text-wrap: pretty; }
 .settings-disclosure > summary > svg { flex: 0 0 16px; width: 16px; height: 16px; color: var(--muted); transition: transform var(--motion-press) var(--ease-out); }
 .settings-disclosure[open] > summary > svg { transform: rotate(180deg); }
+.settings-disclosure[open] > summary { background: var(--accent-softer); }
+.settings-disclosure[open] .settings-disclosure-title { color: var(--accent-fg); }
 .settings-disclosure > summary:active { background: var(--surface-2); }
-.settings-disclosure-body { min-width: 0; padding: 4px 8px 20px; }
+.settings-disclosure-body { min-width: 0; padding: 12px 8px 20px; }
 .settings-disclosure-body > :first-child { margin-top: 0; }
 .settings-dialog .settings-disclosure-body > .settings-group:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
 .settings-disclosure-body .settings-group-title { font-size: 13px; }
@@ -251,7 +225,6 @@
 .settings-dialog .ssh-profile-editor > .settings-disclosure { margin-top: 0; }
 .settings-disclosure-body .ssh-config-manager { margin-top: 0; }
 .settings-disclosure-body .ssh-config-meta { overflow-wrap: anywhere; }
-.plugin-configuration-body > .plugin-meta { margin-top: 12px; margin-bottom: 12px; }
 .settings-dialog button { min-height: 44px; }
 
 /* API credentials do not apply to plugin speech providers. */

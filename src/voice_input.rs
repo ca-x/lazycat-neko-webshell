@@ -792,7 +792,7 @@ fn is_xiaomi_provider(provider: &str) -> bool {
     provider == "mimo" || provider == "mimo-token-plan"
 }
 
-fn asr_http_error(error: neko_plugin::PluginError) -> (StatusCode, String) {
+pub(crate) fn asr_http_error(error: neko_plugin::PluginError) -> (StatusCode, String) {
     use neko_plugin::ErrorCode;
     let status = match error.code {
         ErrorCode::InvalidArgument => StatusCode::BAD_REQUEST,

@@ -20,6 +20,7 @@ cp vendor/wowtype-voice/LICENSE-APACHE "${content_dir}/licenses/wowtype-voice-LI
 cp vendor/wowtype-voice/NOTICE.md "${content_dir}/licenses/wowtype-voice-NOTICE.md"
 cp vendor/wowtype-voice/ATTRIBUTION.txt "${content_dir}/licenses/wowtype-voice-ATTRIBUTION.txt"
 cp -R vendor/ming-cli "${content_dir}/licenses/"
+cp src/frontend/public/licenses/{tinyasr-*.txt,silero-vad-MIT.txt} "${content_dir}/licenses/"
 bash scripts/stage-ming-cli.sh "${NEKO_MING_CLI_ARCHIVE:-}" "$content_dir"
 
 npm ci
@@ -73,6 +74,13 @@ if [[ -z "${rust_lld}" ]]; then
   echo "missing rust-lld in the active Rust toolchain" >&2
   exit 1
 fi
+
+# Independently built, optional offline recognizer; no ASR weights in the LPK.
+CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER="${rust_lld}" \
+  RUSTFLAGS="-C target-feature=+crt-static" \
+  cargo build --release --locked --target x86_64-unknown-linux-musl -p neko-tinyasr
+cp target/x86_64-unknown-linux-musl/release/neko-tinyasr "${content_dir}/neko-tinyasr"
+"${content_dir}/neko-tinyasr" --version
 
 CC_x86_64_unknown_linux_musl=musl-gcc \
   CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER="${rust_lld}" \

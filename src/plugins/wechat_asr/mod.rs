@@ -1,4 +1,4 @@
-mod audio;
+use crate::plugin::asr::audio;
 mod model;
 
 use neko_plugin::{
@@ -77,19 +77,7 @@ impl RuntimePlugin for WeChatAsr {
                     self.status()
                 }
                 "transcribe" => {
-                    if !matches!(
-                        request
-                            .content_type
-                            .split(';')
-                            .next()
-                            .unwrap_or_default()
-                            .trim(),
-                        "audio/wav" | "audio/wave" | "audio/x-wav"
-                    ) {
-                        return Err(PluginError::invalid_argument(
-                            "local ASR requires WAV recording format",
-                        ));
-                    }
+                    audio::require_wav(&request.content_type)?;
                     let cached = engine.clone();
                     let (loaded, text) = tokio::task::spawn_blocking(move || {
                         let pcm = audio::pcm(&request.payload)?;

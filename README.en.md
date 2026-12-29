@@ -201,6 +201,17 @@ Tunnel authentication configs are stored in the WebShell backend database. The t
 
 These features are built-in WebShell tools, not a third-party plugin distribution system. External plugin marketplaces, installable plugin packages, and hot-loaded third-party tools are not supported.
 
+## Offline Voice Input
+
+Search Settings or open **Settings → Plugins** and enable either offline provider. Expand the plugin to install its model. Enabling the plugin and recording do not trigger downloads.
+
+- **TinyASR**: choose one of 38 [pinned official language packs](https://github.com/dkaraush/tinyasr/tree/8bdecc4d2bdd3eb53f3c7961372f8b102ea86dd0/models) and download it, or upload an official `.tzf.gz` or extracted `.tzf` file. WebShell identifies the pack by content, verifies size and SHA-256, and tests loading before replacing the previous model. One pack and one language/script are active across devices. The Chinese pack offers Simplified and Traditional Chinese.
+- **WeChat offline speech recognition**: download the model (about 98 MiB) from the official WeChat Input server. Inference uses [WowType voice](https://github.com/Gloridust/WowType).
+
+Add and select the plugin under **Settings → Voice**, then enable voice input. Neither AI Chat nor an API key is required. Use **+ → Voice input** on desktop or hold to speak on mobile. A microphone and HTTPS or localhost are required. Recordings of up to 60 seconds are processed on the WebShell server, not sent to a cloud ASR provider. Text is inserted without pressing Enter. Disabling the plugin keeps its model and never switches to a cloud provider. To delete a model, confirm removal in plugin settings.
+
+Downloads connect directly by default. Server operators may set `NEKO_WEBSHELL_ASR_MODEL_PROXY` to an HTTP proxy URL for official model downloads only. The LPK bundles the separate [neko-tinyasr CLI](crates/tinyasr-cli/README.md) (GPL-3.0-or-later) and Silero VAD, not language packs. For local development run `cargo build --locked -p neko-tinyasr` alongside the server build.
+
 ## White Noise And Local Sounds
 
 The white-noise tool does not bundle audio files into the frontend. The backend reads audio from `/lzcapp/var/sounds`, and the first directory level under `sounds/` becomes the category list. Default package:

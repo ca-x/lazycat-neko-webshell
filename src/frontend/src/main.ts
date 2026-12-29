@@ -322,6 +322,7 @@ import { createSecretFileController } from "./secret-file/controller";
 import { createFileTransferController } from "./plugins/file-transfer/controller";
 import { createPaneFileDropController, paneAcceptsFileDrop } from "./plugins/file-transfer/pane-drop";
 import { setFileTransferOutput } from "./plugins/file-transfer/dom";
+import { createTinyAsrController } from "./plugins/tinyasr/controller";
 import { createWeChatAsrController } from "./plugins/wechat-asr/controller";
 import { ASR_PLUGIN_TIMEOUT_MS, asrProfileAvailable, pluginConfigurationTimeoutMs } from "./plugins/asr/providers";
 import { createPluginJsonInvoker } from "./plugins/invoke-json";
@@ -1321,11 +1322,13 @@ const whiteNoise = createWhiteNoiseController({
   onStatus: setPluginStatus,
   onRender: renderWhiteNoiseSurfaces,
 });
-const wechatAsr = createWeChatAsrController({
+const asrOptions = {
   root: elements.pluginList,
   invoke: createPluginJsonInvoker(capabilityClient, ASR_PLUGIN_TIMEOUT_MS),
   refresh: renderPluginSettings,
-});
+};
+const wechatAsr = createWeChatAsrController(asrOptions);
+const tinyAsr = createTinyAsrController({ ...asrOptions, tr });
 const terminalInputActions = createTerminalInputActionController({
   root: elements.terminalInputActionsSurface,
   settings: () => settings,
@@ -3884,6 +3887,7 @@ function renderPluginSettings() {
     plugins,
     pluginsLoading,
     savingPluginIds: pluginSaveInFlight,
+    tinyAsr: tinyAsr.state(),
     wechatAsr: wechatAsr.state(),
     aiAccess: {
       provider: settings.aiProvider,
@@ -3988,6 +3992,7 @@ function pluginEntries(): Map<string, PluginEntry> {
     "terminal-transfer": { ...common, controller: terminalTransfer, backend: () => activePane()?.sessionBackend, protocols: currentTerminalTransferProtocols },
     "white-noise": { ...common, controller: whiteNoise },
     "terminal-mcp": {},
+    tinyasr: { controller: tinyAsr },
     "wechat-asr": { controller: wechatAsr },
     "terminal-diagnostics": { ...common, diagnostics: terminalDiagnosticsResources.resource, root: elements.pluginToolBody, refresh: renderPluginTools, download: downloadTerminalDiagnostics },
   });

@@ -1,0 +1,29 @@
+/* Give profile identity, configuration and actions distinct reading lines. */
+.settings-dialog .ai-config-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.settings-dialog .ai-config-summary-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 16px;
+  padding: 12px;
+}
+.settings-dialog :is(.ai-config-summary-main, .ai-config-summary-meta) { flex-wrap: wrap; gap: 4px 10px; justify-content: start; }
+.settings-dialog .ai-config-summary-main strong { font-size: 14px; }
+.settings-dialog .ai-config-summary-main small, .settings-dialog .ai-config-summary-meta span { font-size: 13px; }
+.settings-dialog :is(.ai-config-summary-main, .ai-config-summary-meta) > * { overflow-wrap: anywhere; white-space: normal; line-height: 1.5; }
+.settings-dialog .ai-config-summary-actions { grid-area: 1 / 2 / 3; gap: 4px; }
+.settings-dialog .ai-config-summary-actions .icon-button { width: 44px; height: 44px; flex-shrink: 0; }
+.settings-dialog .ai-voice-panel { gap: 20px; }
+.settings-dialog .ai-voice-summary-section { gap: 10px; min-width: 0; }
+.settings-dialog .ai-voice-enable-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  min-height: 48px;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.settings-dialog .ai-voice-enable-row span { order: -1; gap: 4px; }
+.settings-dialog .ai-voice-enable-row strong { font-size: 15px; }
+.settings-dialog .ai-voice-enable-row small { font-size: 13px; line-height: 1.55; }
+.settings-dialog .ai-voice-profile-select { min-width: 0; }
+.settings-dialog .ai-voice-profile-select select { min-height: 40px; width: 100%; text-overflow: ellipsis; }

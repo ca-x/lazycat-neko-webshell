@@ -1,4 +1,7 @@
 //! Registered ASR providers share the existing voice upload path.
+pub(crate) mod audio;
+pub(crate) mod model;
+
 use super::PluginHost;
 use neko_plugin::PluginError;
 
@@ -31,6 +34,7 @@ mod tests {
     #[test]
     fn only_declared_asr_plugins_are_providers() {
         assert!(super::registered("wechat-asr"));
+        assert!(super::registered("tinyasr"));
         assert!(!super::registered("ai-chat"));
         assert!(!super::registered("file-transfer"));
         assert!(!super::registered("missing"));

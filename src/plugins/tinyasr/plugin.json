@@ -1,0 +1,41 @@
+{
+  "id": "tinyasr",
+  "kind": "asr",
+  "display_name": "TinyASR offline speech recognition",
+  "description": "Recognize speech on the WebShell server with a downloaded or uploaded TinyASR language pack.",
+  "input_schema_json": "{\"operation\":\"status|download|upload|language|remove|transcribe\"}",
+  "output_schema_json": "{\"ready\":true,\"text\":\"string\"}",
+  "scopes": [
+    "voice"
+  ],
+  "accepted_content_types": [
+    "audio/wav",
+    "application/octet-stream"
+  ],
+  "produced_content_types": [
+    "application/json"
+  ],
+  "enabled": false,
+  "metadata": {
+    "builtin": "true",
+    "asrProvider": "true",
+    "offline": "true",
+    "audioFormat": "wav"
+  },
+  "resources": [
+    "asr-models",
+    "ui"
+  ],
+  "frontend": {
+    "entry": "tinyasr/entry.ts",
+    "tool": false,
+    "icon": "mic",
+    "nameKey": "plugin.tinyAsr.name",
+    "descriptionKey": "plugin.tinyAsr.description"
+  },
+  "configuration": {
+    "version": 1,
+    "metadata": {},
+    "preferences": []
+  }
+}

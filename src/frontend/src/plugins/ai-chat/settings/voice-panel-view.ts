@@ -42,7 +42,7 @@ function renderVoiceInputSection(
           title: profile?.name || state.tr("ai.voiceNotConfigured"),
           provider: profile ? voiceProviderLabel(profile.provider, state) : state.tr("ai.voiceNotConfigured"),
           model: profile?.provider === "plugin" ? "" : profile?.model || state.tr("ai.voiceNotConfigured"),
-          endpoint: profile ? voiceEndpointLabel(profile.endpointType, state) : state.tr("ai.voiceNotConfigured"),
+          endpoint: profile && profile.provider !== "plugin" ? voiceEndpointLabel(profile.endpointType, state) : "",
           status: configured && profile ? aiVoiceInputFormatLabel(profile.format) : state.tr("ai.voiceNotConfigured"),
         })}
         <span class="ai-config-summary-actions">
@@ -153,16 +153,13 @@ function renderVoiceProfileSummary(options: {
   endpoint: string;
   status: string;
 }): string {
+  const details = [...new Set([options.model, options.endpoint, options.status])].filter(value => value && value !== options.title);
   return `
     <span class="ai-config-summary-main">
       <strong>${escapeHtml(options.title)}</strong>
-      <small>${escapeHtml(options.provider)}</small>
+      ${options.provider !== options.title ? `<small>${escapeHtml(options.provider)}</small>` : ""}
     </span>
-    <span class="ai-config-summary-meta">
-      ${options.model ? `<span>${escapeHtml(options.model)}</span>` : ""}
-      <span>${escapeHtml(options.endpoint)}</span>
-      <span>${escapeHtml(options.status)}</span>
-    </span>
+    <span class="ai-config-summary-meta">${details.map(value => `<span>${escapeHtml(value)}</span>`).join("")}</span>
   `;
 }
 

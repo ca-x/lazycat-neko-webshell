@@ -1,13 +1,13 @@
 [package]
 name = "lazycat-neko-webshell"
-version = "0.16.10"
+version = "0.16.11"
 edition = "2024"
 rust-version = "1.97.1"
 default-run = "lazycat-neko-webshell"
 
 [workspace]
 exclude = ["remoted"]
-members = ["crates/hc-client", "crates/herdr-socket-bridge", "crates/program-status", "crates/plugin", "crates/terminal-reply-filter"]
+members = ["crates/hc-client", "crates/herdr-socket-bridge", "crates/program-status", "crates/plugin", "crates/terminal-reply-filter", "crates/tinyasr-cli"]
 resolver = "3"
 
 [dependencies]
@@ -21,6 +21,7 @@ capnp = "0.28.6"
 capnp-futures = "0.28.0"
 capnp-rpc = "0.28.5"
 connectrpc = { version = "0.10.0", features = ["axum"] }
+flate2 = "1"
 futures = "0.3.31"
 headers = "0.4"
 hostname = "0.3.1"
@@ -51,6 +52,7 @@ secrecy = "0.10.3"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.145"
 sha2 = "0.11.0"
+tempfile = "3"
 thiserror = "2.0.17"
 tokio = { version = "1.48.0", features = ["full"] }
 tokio-tungstenite = { version = "0.30.0", features = ["rustls-tls-webpki-roots"] }

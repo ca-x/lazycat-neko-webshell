@@ -1,3 +1,5 @@
+import { bindPluginFilters } from "./plugins/settings/filters";
+import { bindSettingsSearch } from "./settings/search";
 import type { ShellElements } from "./shell";
 
 type SettingsTabElements = Pick<ShellElements, "fontTabs" | "settingsPage" | "settingsTabs">;
@@ -34,6 +36,8 @@ export function bindSettingsTabControls(
     onSettingsTab: (tabId: string) => void;
   },
 ) {
+  bindPluginFilters(elements.settingsPage);
+  bindSettingsSearch(elements.settingsPage, callbacks.onSettingsTab);
   const compact = window.matchMedia("(max-width: 760px)");
   const navigation = elements.settingsTabs.closest<HTMLDetailsElement>(".settings-navigation");
   const trigger = navigation?.querySelector<HTMLElement>("summary");

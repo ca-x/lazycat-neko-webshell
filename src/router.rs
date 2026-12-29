@@ -90,6 +90,7 @@ pub fn build_app(state: Arc<AppState>) -> Router {
         .route("/api/secret-files", post(crate::secret_file::http::create)
             .delete(crate::secret_file::http::remove)
             .layer(DefaultBodyLimit::max(crate::secret_file::MAX_SECRET_BYTES)))
+        .route("/api/plugins/tinyasr/model", post(crate::plugins::tinyasr::upload))
         .route("/api/ai/voice/transcriptions", post(post_voice_transcription))
         .route("/api/ai/voice/speech", post(post_voice_speech))
         .route("/api/session-backends", get(get_session_backends))

@@ -4,9 +4,9 @@ import { createServer } from "vite";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 
-export async function createSettingsUiPreview(port = 0, { configureDelayMs = 0, agentKind, lightosEnabled = false, configHosts = [], invokePlugin } = {}) {
-  const ids = ["ai-chat", "file-transfer", "lightos-port-forward", "pomodoro", "public-tunnel", "terminal-diagnostics", "terminal-mcp", "terminal-transfer", "wechat-asr", "white-noise"];
-  const plugins = ids.map((id) => ({ id, displayName: id, kind: id === "ai-chat" ? "ai" : "productivity", scopes: ["terminal"], enabled: !["terminal-mcp", "terminal-diagnostics", "wechat-asr"].includes(id), metadata: id === "wechat-asr" ? { asrProvider: "true", offline: "true", audioFormat: "wav" } : {} }));
+export async function createSettingsUiPreview(port = 0, { configureDelayMs = 0, agentKind, lightosEnabled = false, configHosts = [], invokePlugin, uploadTinyAsr } = {}) {
+  const ids = ["ai-chat", "file-transfer", "lightos-port-forward", "pomodoro", "public-tunnel", "terminal-diagnostics", "terminal-mcp", "terminal-transfer", "tinyasr", "wechat-asr", "white-noise"];
+  const plugins = ids.map((id) => ({ id, displayName: id, kind: id === "ai-chat" ? "ai" : "productivity", scopes: ["terminal"], enabled: !["terminal-mcp", "terminal-diagnostics", "tinyasr", "wechat-asr"].includes(id), metadata: ["wechat-asr", "tinyasr"].includes(id) ? { asrProvider: "true", offline: "true", audioFormat: "wav" } : {} }));
   let settings = { locale: "en" };
   const agentUpdateCalls = [];
   const mock = {
@@ -20,6 +20,13 @@ export async function createSettingsUiPreview(port = 0, { configureDelayMs = 0, 
           return;
         }
         if (!pathname.startsWith("/api/") && !pathname.startsWith("/lazycat.webshell.v1.CapabilityService/")) return next();
+        if (pathname === "/api/plugins/tinyasr/model" && uploadTinyAsr) {
+          const chunks = [];
+          for await (const chunk of request) chunks.push(chunk);
+          response.setHeader("content-type", "application/json");
+          response.end(JSON.stringify(uploadTinyAsr(request, Buffer.concat(chunks))));
+          return;
+        }
         let text = "";
         for await (const chunk of request) text += chunk;
         let body = {};
