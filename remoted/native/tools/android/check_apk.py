@@ -68,12 +68,16 @@ def check_contents(apk, runtime):
         for font in FONT_FILES:
             source = Path("../../src/frontend/public/fonts") / font
             sources[f"assets/nsh/assets/@neko-terminal-native/fonts/{source.name}"] = source
+        icons = list(Path("../client/src/ui/icons/agents").glob("*.svg"))
+        require(icons, "missing Agent icons in build input")
+        for source in icons:
+            sources[f"assets/nsh/assets/@neko-terminal-native/agents/{source.name}"] = source
         for path, source in sources.items():
             require(path in names, f"missing {path}")
             with archive.open(path) as packed, source.open("rb") as built:
                 original = hashlib.file_digest(built, "sha256").digest()
                 require(hashlib.file_digest(packed, "sha256").digest() == original, f"wrong {path}")
-    print("Checked DEX, bundle, native library, shared themes, fonts and licenses")
+    print("Checked DEX, bundle, native library, shared themes, Agent icons, fonts and licenses")
 
 
 def check_native(ndk_bin, runtime):

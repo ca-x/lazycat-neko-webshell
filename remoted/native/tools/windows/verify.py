@@ -13,11 +13,16 @@ import tomllib
 import zipfile
 
 TOOLS = Path(__file__).resolve().parent
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(TOOLS.parent))
+import tinyasr
+
 REMOTED = TOOLS.parents[2]
 TARGET = "x86_64-pc-windows-msvc"
 NAME = "neko-terminal"
 APP_ID = "com.lazycat.neko.terminal"
 FONT_ROOT = Path("src/frontend/public/fonts")
+AGENT_ICONS = Path("client/src/ui/icons/agents")
 FONTS = (
     "preinstalled/HackNerdFontMono-Regular.ttf",
     "preinstalled/SymbolsNerdFontMono-Regular.ttf",
@@ -33,6 +38,13 @@ def require(ok, message):
         raise SystemExit(message)
 
 
+def ignore_build_files(directory, names):
+    ignored = {"target", ".nsh", ".cargo", "node_modules"}
+    if Path(directory) == REMOTED / "native":
+        ignored.add("tools")  # Verification scripts, not src/desktop/tools.
+    return ignored.intersection(names)
+
+
 def stage(work):
     # The extension is separate; Cargo resolves all remoted workspace members,
     # including its Linux-only direct dependency, even when targeting Windows.
@@ -41,12 +53,33 @@ def stage(work):
     for name in ("Cargo.toml", "Cargo.lock"):
         shutil.copyfile(REMOTED / name, root / name)
     for name in ("native", "protocol", "transport", "direct", "themes"):
-        shutil.copytree(REMOTED / name, root / name,
-                        ignore=shutil.ignore_patterns("target", ".nsh", "tools", ".cargo", "node_modules"))
-    # Only the shared theme, not the legacy client's sources or build configuration.
+        shutil.copytree(REMOTED / name, root / name, ignore=ignore_build_files)
+    # Shared extension sources, without the provider's Cargo workspace.
+    for path in (
+        "crates/program-status",
+        "crates/hc-client",
+        "src/plugins/file_transfer",
+        "crates/plugin",
+        "src/plugins/ai_chat",
+        "src/plugins/pomodoro",
+        "src/plugins/terminal_diagnostics",
+        "src/plugins/tinyasr",
+        "src/plugins/white_noise",
+        "src/plugins/zellij",
+    ):
+        shutil.copytree(REMOTED.parent / path, work / path, ignore=ignore_build_files)
+    # Only offline assets and platform-neutral presenters, no browser or legacy app.
     theme = Path("client/src/ui/theme.json")
     (root / theme).parent.mkdir(parents=True)
     shutil.copyfile(REMOTED / theme, root / theme)
+    shutil.copytree(REMOTED / AGENT_ICONS, root / AGENT_ICONS)
+    for path in (Path("src/frontend/src/herdr-activity.ts"), Path("src/frontend/src/herdr-agent-icons.ts"),
+                 Path("src/herdr_socket_contract.json"), Path("src/herdr/native_input.rs"),
+                 Path("remoted/host/src/herdr/transport.rs"), Path("remoted/host/src/hc/launch.rs"),
+                 Path("remoted/host/src/hc/fixture.py"),
+                 Path("src/plugin/asr/model.rs")):
+        (work / path).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(REMOTED.parent / path, work / path)
     for file in FONTS:
         path = FONT_ROOT / file
         (work / path).parent.mkdir(parents=True, exist_ok=True)
@@ -80,9 +113,12 @@ def inspect_zip(work, config):
     target = work / "target" if sys.platform == "win32" else work / "target" / TARGET
     runners = list((target / "runner").glob("nsh-app-*-windows-app.exe"))
     require(len(runners) == 1, "Expected one app-specific Windows runner")
+    tinyasr.verify(work / "out", work / "target", "windows")
     archive = work / "out" / f"{NAME}.zip"
     with zipfile.ZipFile(archive) as z:
         require(z.testzip() is None, f"Corrupt ZIP: {archive}")
+        for original, packed in tinyasr.files(work / "out", work / "target", "windows"):
+            require(z.read(packed.relative_to(work / "out").as_posix()) == original.read_bytes(), f"Wrong {packed}")
         exe = z.read(f"{NAME}/{NAME}.exe")
         require(exe == (archive.parent / NAME / f"{NAME}.exe").read_bytes(), "ZIP and packaged EXE differ")
         # Only native packaging modifies the copied PE to embed Windows resources.
@@ -105,11 +141,16 @@ def inspect_zip(work, config):
             source = work / FONT_ROOT / file
             packed = f"{resources}/assets/@neko-terminal-native/fonts/{source.name}"
             require(z.read(packed) == source.read_bytes(), f"Wrong packaged asset: {packed}")
+        icons = list((work / "remoted" / AGENT_ICONS).glob("*.svg"))
+        require(icons, "Missing Agent icons in build input")
+        for source in icons:
+            packed = f"{resources}/assets/@neko-terminal-native/agents/{source.name}"
+            require(z.read(packed) == source.read_bytes(), f"Wrong packaged asset: {packed}")
         catalog = "themes/catalog.json"
         require(z.read(f"{resources}/assets/@neko-terminal-native/{catalog}") ==
                 (work / "remoted" / catalog).read_bytes(), "Wrong terminal theme catalog")
     print(f"Verified {archive}: AMD64 PE32+ GUI, {info['id']} {info['version']}, "
-          "bundle, icon, themes, fonts and licenses")
+          "bundle, application and Agent icons, themes, fonts and licenses")
 
 
 def main():
@@ -178,6 +219,7 @@ def main():
     else:
         run("cargo", "xwin", "test", "--locked", "--target", TARGET, "--no-run", cwd=extension)
     run(nsh, "package", "--target", "windows", "--out", work / "out", "-v")
+    tinyasr.package(work / "out", work / "target", "windows", run)
     inspect_zip(work, config)
 
 

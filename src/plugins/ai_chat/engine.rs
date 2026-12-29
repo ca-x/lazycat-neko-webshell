@@ -7,6 +7,10 @@ use reqwest::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderName
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+#[path = "wire.rs"]
+mod wire;
+use wire::*;
+
 const MCP_PROTOCOL_VERSION: &str = "2025-06-18";
 const ANTHROPIC_VERSION: &str = "2023-06-01";
 const MAX_TOOL_LOOPS: usize = 4;
@@ -67,12 +71,6 @@ struct ToolCall {
 struct StreamResult {
     tool_calls: Vec<ToolCall>,
     response_items: Vec<Value>,
-}
-
-#[derive(Debug)]
-struct SseEvent {
-    event: String,
-    data: String,
 }
 
 pub fn ai_access_configured(settings: &AiSettings) -> bool {
@@ -1173,142 +1171,6 @@ fn parse_mcp_servers(source: &str) -> anyhow::Result<Vec<McpServerConfig>> {
         .collect()
 }
 
-fn parse_model_ids(value: &Value) -> Vec<String> {
-    let mut models = Vec::new();
-    collect_model_ids(value, &mut models);
-    models
-}
-
-fn collect_model_ids(value: &Value, models: &mut Vec<String>) {
-    if let Some(model) = model_id_from_value(value) {
-        models.push(model.to_owned());
-    }
-    if let Some(items) = value.as_array() {
-        collect_model_array(items, models);
-        return;
-    }
-    let Some(object) = value.as_object() else {
-        return;
-    };
-    for key in ["data", "models", "available_models", "availableModels"] {
-        let Some(child) = object.get(key) else {
-            continue;
-        };
-        if let Some(items) = child.as_array() {
-            collect_model_array(items, models);
-        } else {
-            collect_model_ids(child, models);
-        }
-    }
-}
-
-fn collect_model_array(items: &[Value], models: &mut Vec<String>) {
-    for item in items {
-        if let Some(model) = model_id_from_value(item) {
-            models.push(model.to_owned());
-        } else {
-            collect_model_ids(item, models);
-        }
-    }
-}
-
-fn model_id_from_value(value: &Value) -> Option<&str> {
-    let raw = value.as_str().or_else(|| {
-        let object = value.as_object()?;
-        ["id", "name", "model"]
-            .iter()
-            .find_map(|key| object.get(*key).and_then(Value::as_str))
-    })?;
-    let trimmed = raw.trim();
-    (!trimmed.is_empty()).then_some(trimmed)
-}
-
-fn parse_openai_chat_delta(data: &str) -> Option<String> {
-    let value = serde_json::from_str::<Value>(data).ok()?;
-    value
-        .get("choices")?
-        .get(0)?
-        .get("delta")?
-        .get("content")?
-        .as_str()
-        .map(ToOwned::to_owned)
-}
-
-fn parse_openai_chat_message_content(value: &Value) -> String {
-    value
-        .get("choices")
-        .and_then(Value::as_array)
-        .and_then(|choices| choices.first())
-        .and_then(|choice| choice.get("message"))
-        .and_then(|message| message.get("content"))
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .trim()
-        .to_owned()
-}
-
-fn parse_openai_response_text(value: &Value) -> String {
-    if let Some(text) = value.get("output_text").and_then(Value::as_str) {
-        return text.trim().to_owned();
-    }
-    value
-        .get("output")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .flat_map(|item| {
-            item.get("content")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-        })
-        .filter_map(|content| content.get("text").and_then(Value::as_str))
-        .collect::<Vec<_>>()
-        .join("")
-        .trim()
-        .to_owned()
-}
-
-fn parse_anthropic_message_text(value: &Value) -> String {
-    value
-        .get("content")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter(|item| item.get("type").and_then(Value::as_str) == Some("text"))
-        .filter_map(|item| item.get("text").and_then(Value::as_str))
-        .collect::<Vec<_>>()
-        .join("")
-        .trim()
-        .to_owned()
-}
-
-fn parse_openai_response_text_delta(event: &SseEvent) -> Option<String> {
-    let value = serde_json::from_str::<Value>(&event.data).ok()?;
-    if event_type(&value, event) != "response.output_text.delta" {
-        return None;
-    }
-    value
-        .get("delta")
-        .and_then(Value::as_str)
-        .map(ToOwned::to_owned)
-}
-
-fn parse_anthropic_text_delta(event: &SseEvent) -> Option<String> {
-    if event.event != "content_block_delta" {
-        return None;
-    }
-    let value = serde_json::from_str::<Value>(&event.data).ok()?;
-    let delta = value.get("delta")?;
-    if delta.get("type").and_then(Value::as_str) != Some("text_delta") {
-        return None;
-    }
-    delta
-        .get("text")
-        .and_then(Value::as_str)
-        .map(ToOwned::to_owned)
-}
-
 fn tool_call_from_openai_item(item: &Value) -> Option<ToolCall> {
     let external_name = item.get("name").and_then(Value::as_str)?.to_owned();
     let call_id = item
@@ -1326,14 +1188,6 @@ fn tool_call_from_openai_item(item: &Value) -> Option<ToolCall> {
         call_id,
         arguments,
     })
-}
-
-fn event_type<'a>(value: &'a Value, event: &'a SseEvent) -> &'a str {
-    value
-        .get("type")
-        .and_then(Value::as_str)
-        .filter(|value| !value.is_empty())
-        .unwrap_or(&event.event)
 }
 
 fn mcp_tool_result_text(value: &Value) -> String {
@@ -1456,89 +1310,6 @@ fn core_ai_system_prompt() -> &'static str {
     "你是 WebShell 内的聊天助手。你可以利用用户显式允许的终端上下文回答问题，但你不能控制终端、不能执行命令、不能假装已经操作设备。"
 }
 
-fn redact_sensitive(input: &str) -> String {
-    input
-        .lines()
-        .map(redact_sensitive_line)
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-fn redact_sensitive_line(line: &str) -> String {
-    if line.contains("-----BEGIN") || line.contains("PRIVATE KEY-----") {
-        return "[REDACTED private key material]".to_owned();
-    }
-    line.split_whitespace()
-        .map(|part| {
-            let lower = part.to_ascii_lowercase();
-            if part.starts_with("sk-")
-                || part.starts_with("ghp_")
-                || part.starts_with("github_pat_")
-                || part.starts_with("eyJ")
-                || lower.starts_with("passwd=")
-                || lower.starts_with("password=")
-                || lower.starts_with("token=")
-                || lower.starts_with("api_key=")
-                || lower.starts_with("--password=")
-                || lower == "-p"
-                || lower.starts_with("-p=")
-            {
-                "[REDACTED]".to_owned()
-            } else {
-                part.to_owned()
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-fn chat_completions_endpoint(base_url: &str) -> String {
-    let trimmed = base_url.trim().trim_end_matches('/');
-    if trimmed.ends_with("/chat/completions") {
-        trimmed.to_owned()
-    } else if let Some(prefix) = trimmed.strip_suffix("/models") {
-        format!("{prefix}/chat/completions")
-    } else {
-        format!("{trimmed}/chat/completions")
-    }
-}
-
-fn responses_endpoint(base_url: &str) -> String {
-    let trimmed = base_url.trim().trim_end_matches('/');
-    if trimmed.ends_with("/responses") {
-        trimmed.to_owned()
-    } else if let Some(prefix) = trimmed.strip_suffix("/models") {
-        format!("{prefix}/responses")
-    } else {
-        format!("{trimmed}/responses")
-    }
-}
-
-fn messages_endpoint(base_url: &str) -> String {
-    let trimmed = base_url.trim().trim_end_matches('/');
-    if trimmed.ends_with("/messages") {
-        trimmed.to_owned()
-    } else if let Some(prefix) = trimmed.strip_suffix("/models") {
-        format!("{prefix}/messages")
-    } else {
-        format!("{trimmed}/messages")
-    }
-}
-
-fn models_endpoint(base_url: &str) -> String {
-    let trimmed = base_url.trim().trim_end_matches('/');
-    for suffix in ["/chat/completions", "/responses", "/messages"] {
-        if let Some(prefix) = trimmed.strip_suffix(suffix) {
-            return format!("{prefix}/models");
-        }
-    }
-    if trimmed.ends_with("/models") {
-        trimmed.to_owned()
-    } else {
-        format!("{trimmed}/models")
-    }
-}
-
 enum AiProvider {
     OpenAiChat,
     OpenAiResponses,
@@ -1618,29 +1389,6 @@ fn split_sse_event(buffer: &str) -> Option<(String, String)> {
         return Some((buffer[..index].to_owned(), buffer[index + 4..].to_owned()));
     }
     None
-}
-
-fn parse_sse_event(source: &str) -> Option<SseEvent> {
-    let mut event = String::from("message");
-    let mut data = Vec::new();
-    for line in source.lines() {
-        let line = line.trim_end_matches('\r');
-        if line.is_empty() || line.starts_with(':') {
-            continue;
-        }
-        if let Some(value) = line.strip_prefix("event:") {
-            value.trim().clone_into(&mut event);
-        } else if let Some(value) = line.strip_prefix("data:") {
-            data.push(value.trim_start().to_owned());
-        }
-    }
-    if data.is_empty() {
-        return None;
-    }
-    Some(SseEvent {
-        event,
-        data: data.join("\n"),
-    })
 }
 
 fn truncate_detail(detail: &str) -> String {

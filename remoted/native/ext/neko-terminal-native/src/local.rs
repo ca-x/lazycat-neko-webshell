@@ -1,13 +1,35 @@
-//! A tab owns one interactive VT for the lifetime of its local shell. This
+//! A pane owns one interactive VT for the lifetime of its local shell. This
 //! endpoint is never mounted for replay, remote streams, or mobile clients.
 use nsh_core::prelude::*;
 
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 mod pty;
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+pub(crate) mod ssh;
+mod viewport;
+use viewport::LocalTerminalApi;
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, PropEnum)]
+pub enum CursorStyle {
+    #[default]
+    Block,
+    Bar,
+    Underline,
+}
 
 #[derive(Clone, Copy, PartialEq, Props)]
 pub struct LocalTerminalProps {
-    /// Move keyboard focus to the selected tab, without restarting the shell.
+    /// Optional OpenSSH destination from an explicit desktop profile, read only on mount.
+    pub ssh_target: Prop<Option<SharedString>>,
+    /// An explicit, local Zellij session. Mutually exclusive with SSH.
+    pub zellij_name: Prop<Option<SharedString>>,
+    /// Create a named Zellij session instead of attaching to a running one.
+    #[prop(default = false)]
+    pub zellij_create: Prop<bool>,
+    /// OpenSSH port override, or zero to respect the user's SSH configuration.
+    #[prop(default = 0)]
+    pub ssh_port: Prop<u16>,
+    /// Move keyboard focus to the selected pane, without restarting the shell.
     pub selected: Prop<bool>,
     /// Explicit tab activation, including when the current tab is pressed again.
     #[prop(default = 0)]
@@ -15,6 +37,18 @@ pub struct LocalTerminalProps {
     /// Logical points. The same preference applies across local tabs.
     #[prop(default = 14.0)]
     pub font_size: Prop<f32>,
+    /// Vertical spacing as a multiple of the font size.
+    #[prop(default = 1.4)]
+    pub line_height: Prop<f32>,
+    /// Default shape unless overridden by the program.
+    #[prop(default)]
+    pub cursor_style: Prop<CursorStyle>,
+    /// Blink the focused cursor.
+    #[prop(default = false)]
+    pub cursor_blink: Prop<bool>,
+    /// The history capacity is read once when creating a new VT.
+    #[prop(default = 10_000)]
+    pub scrollback: Prop<u32>,
     /// Use the bundled Maple face first, keeping the Nerd/CJK fallbacks.
     #[prop(default = false)]
     pub maple: Prop<bool>,
@@ -34,7 +68,10 @@ pub enum LocalTerminalEvent {
     /// The measured PTY size, in cells.
     #[args(cols, rows)]
     Grid(u32, u32),
-    /// The process exited; its last screen stays visible until the tab closes.
+    /// Replace the activity for this pane. An empty name removes a prior status.
+    #[args(name, status, description)]
+    Program(String, String, String),
+    /// The process exited; its last screen stays visible until the pane closes.
     #[args(code)]
     Exited(u32),
     /// A PTY could not be opened or its I/O failed.
@@ -43,17 +80,26 @@ pub enum LocalTerminalEvent {
     InputRejected,
     /// The first successful input after congestion.
     InputResumed,
+    /// Text arrived on a retired input sink before the platform applied blur.
+    InputDiscarded,
+    /// A file was dropped into this selected pane, pending review.
+    FileDropped,
 }
 
-/// Desktop system shell. Has no script, executable, byte injection or network API.
-#[component]
+/// Desktop system shell or OpenSSH session. No scripts, arbitrary executables or byte injection.
+#[component(methods = LocalTerminalApi)]
 pub fn LocalTerminal(props: LocalTerminalProps, cx: Scope<LocalTerminalEvent>) -> impl IntoElement {
     #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
     if is_desktop() {
         return desktop(props, cx).into_element();
     }
     // Keep the bundle's declared component shape on Android, without linking a PTY.
-    let _ = (props, cx);
+    let _ = props;
+    cx.methods(LocalTerminalApi(
+        component_ref(),
+        Default::default(),
+        std::rc::Rc::new(|_| false),
+    ));
     view().into_element()
 }
 
@@ -61,15 +107,42 @@ pub fn LocalTerminal(props: LocalTerminalProps, cx: Scope<LocalTerminalEvent>) -
 fn desktop(props: LocalTerminalProps, cx: Scope<LocalTerminalEvent>) -> impl IntoElement {
     use self::pty::{Output, Pty};
     use nsh_ghostty::{
-        GhosttyTerminal, GhosttyTerminalApi, GhosttyTerminalEvent, ghostty_terminal,
+        GhosttyCursorStyle, GhosttyTerminal, GhosttyTerminalApi, GhosttyTerminalEvent,
+        ghostty_terminal,
     };
     use portable_pty::PtySize;
     use std::time::Duration;
 
+    let destination = props.ssh_target.get_untracked();
+    let port = props.ssh_port.get_untracked();
+    let zellij = props.zellij_name.get_untracked();
+    let create = props.zellij_create.get_untracked();
+    let label = if destination.is_some() {
+        "SSH 终端"
+    } else {
+        "本机终端"
+    };
     let terminal = component_ref::<GhosttyTerminal>();
     let pty = stored(None::<Pty>);
+    let files = match destination.as_ref() {
+        Some(host) => crate::files::Slot::ssh(host.to_string(), port),
+        None => crate::files::Slot::local(),
+    };
+    // Insertion is an explicit action from the file dialog. Only the host's
+    // quoted argument for this exact PTY can pass; never add a line ending.
+    cx.methods(LocalTerminalApi(
+        terminal,
+        files.clone(),
+        std::rc::Rc::new(move |text| {
+            pty.with(|slot| {
+                slot.as_ref()
+                    .is_some_and(|shell| shell.input(text.as_bytes()))
+            })
+        }),
+    ));
     let (initial, layout) = async_channel::bounded(1);
     let rejected = stored(false);
+    let discarded = stored(false);
     let area = element_ref();
     let focused = signal(false);
     let focus_generation = stored(0u64);
@@ -130,27 +203,39 @@ fn desktop(props: LocalTerminalProps, cx: Scope<LocalTerminalEvent>) -> impl Int
         let selected = props.selected.get();
         if selected {
             props.focus_request.get();
+            discarded.replace(false);
         }
-        after_answer(move || {
-            if selected != props.selected.get_untracked() {
-                return;
+        // Selection is already the workspace's answer. Retire the old input
+        // sink in this commit, not after a second JS round trip. A new pane
+        // without a mounted sink gets its initial focus on Output::Started.
+        if let Some(api) = terminal.api::<GhosttyTerminalApi>() {
+            if selected {
+                api.focus();
+            } else {
+                api.blur();
             }
-            if let Some(api) = terminal.api::<GhosttyTerminalApi>() {
-                if selected {
-                    api.focus();
-                } else {
-                    api.blur();
-                }
-            }
-        });
+        }
     });
     // The mount owner cancels this task and drops the PTY together. Never
     // reuse the queues for a new shell, even if its tab number looks the same.
+    let session_files = files.clone();
     spawn(async move {
         let Ok(size) = layout.recv().await else {
             return;
         };
-        let Ok((shell, events)) = Pty::launch(size) else {
+        // An explicit backend failure must never leave a local fallback prompt.
+        let session = match (destination, zellij) {
+            (Some(target), None) => {
+                ssh::command(&target, port).and_then(|cmd| Pty::launch_program(size, cmd))
+            }
+            (None, Some(name)) => crate::plugins::desktop::zellij_command(name.to_string(), create)
+                .await
+                .and_then(|cmd| Pty::launch_program(size, cmd)),
+            (None, None) if !create => Pty::launch(size),
+            _ => Err(std::io::ErrorKind::InvalidInput.into()),
+        };
+        let Ok((shell, events)) = session else {
+            session_files.retire();
             cx.emit(LocalTerminalEvent::Failed);
             return;
         };
@@ -178,6 +263,12 @@ fn desktop(props: LocalTerminalProps, cx: Scope<LocalTerminalEvent>) -> impl Int
                         timer(Duration::from_millis(1)).await;
                     }
                 }
+                Output::Program(program) => {
+                    let (name, status, description) = program
+                        .map(|p| (p.name, p.status, p.description))
+                        .unwrap_or_default();
+                    cx.emit(LocalTerminalEvent::Program(name, status, description));
+                }
                 Output::Exited(code) => {
                     cx.emit(LocalTerminalEvent::Exited(code));
                     break;
@@ -188,13 +279,23 @@ fn desktop(props: LocalTerminalProps, cx: Scope<LocalTerminalEvent>) -> impl Int
                 }
             }
         }
+        session_files.retire();
         pty.replace(None);
     });
 
     let font_size = move || props.font_size.get().clamp(8.0, 40.0);
     let vt = ghostty_terminal()
         .font_size(move || Points(font_size()))
-        .line_height(move || Points((font_size() * 1.4).round()))
+        .line_height(move || {
+            Points((font_size() * props.line_height.get().clamp(1.05, 1.6)).round())
+        })
+        .cursor_style(move || match props.cursor_style.get() {
+            CursorStyle::Block => GhosttyCursorStyle::Block,
+            CursorStyle::Bar => GhosttyCursorStyle::Bar,
+            CursorStyle::Underline => GhosttyCursorStyle::Underline,
+        })
+        .cursor_blink(move || props.cursor_blink.get())
+        .scrollback(move || props.scrollback.get().clamp(1_000, 100_000))
         .font_family(move || {
             Some(SharedString::from(if props.maple.get() {
                 crate::assets::MAPLE
@@ -204,7 +305,7 @@ fn desktop(props: LocalTerminalProps, cx: Scope<LocalTerminalEvent>) -> impl Int
         })
         .theme(nsh_ghostty::TerminalThemeName::CatppuccinMocha)
         .custom_theme(move || props.palette.get())
-        .accessibility_label(SharedString::from("本机终端"))
+        .accessibility_label(SharedString::from(label))
         .clipboard_write(false)
         .clipboard_read(false)
         .component_ref(&terminal)
@@ -228,10 +329,15 @@ fn desktop(props: LocalTerminalProps, cx: Scope<LocalTerminalEvent>) -> impl Int
             cx.emit(LocalTerminalEvent::Grid(cols, rows));
         })
         .on_data(move |text: &SharedString| {
-            // Ghostty emits input only from its focused sink, but live query
-            // replies (and focus-out reports) also arrive for background tabs.
-            // These queued events always go to this VT's own PTY, never to the
-            // currently selected tab or to an endpoint selected by a URL.
+            // The OS may have already queued text for this input when the app
+            // changed panes. Never redirect it to a different PTY, or let the
+            // old shell execute it. Keep the VT's own reply path live.
+            if !props.selected.get_untracked() && pty::is_typing(text.as_bytes()) {
+                if !discarded.replace(true) {
+                    cx.emit(LocalTerminalEvent::InputDiscarded);
+                }
+                return;
+            }
             if let Some(accepted) =
                 pty.with(|slot| slot.as_ref().map(|shell| shell.input(text.as_bytes())))
             {
@@ -244,5 +350,13 @@ fn desktop(props: LocalTerminalProps, cx: Scope<LocalTerminalEvent>) -> impl Int
             }
         })
         .flex_1();
-    view().element_ref(&area).flex_1().child(vt)
+    view()
+        .element_ref(&area)
+        .flex_1()
+        .child(vt)
+        .on_file_drop(move |event: &FileDropEvent| {
+            if props.selected.get_untracked() && files.dropped(event) {
+                cx.emit(LocalTerminalEvent::FileDropped);
+            }
+        })
 }

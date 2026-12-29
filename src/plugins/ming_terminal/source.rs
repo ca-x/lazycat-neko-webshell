@@ -26,6 +26,8 @@ use tokio::{
     time::{Instant, sleep_until, timeout},
 };
 
+mod inbox;
+pub(super) use inbox::{Inbox, Root};
 #[cfg(test)]
 mod isolated;
 mod screen;
@@ -151,6 +153,10 @@ impl Source {
 
     pub(super) async fn validate(&self) -> Result<()> {
         self.current().await.map(|_| ())
+    }
+
+    pub(super) fn controlled_by(&self, controller: &str) -> bool {
+        self.control.is_controller(&self.session, controller)
     }
 
     async fn current(&self) -> Result<Grid> {
@@ -364,7 +370,11 @@ impl Attached {
     pub(super) fn controls(&self) -> bool {
         self.controller
             .as_ref()
-            .is_some_and(|id| self.source.control.is_controller(&self.source.session, id))
+            .is_some_and(|id| self.source.controlled_by(id))
+    }
+
+    pub(super) fn controller(&self) -> Option<(Source, String)> {
+        Some((self.source.clone(), self.controller.clone()?))
     }
 
     pub(super) async fn input(&mut self, data: Vec<u8>) -> Result<()> {

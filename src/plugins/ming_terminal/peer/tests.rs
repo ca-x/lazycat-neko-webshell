@@ -4,6 +4,8 @@ use neko_remoted_protocol::{decode32, screen::MAX_OUTPUT};
 use std::{env, net::TcpListener};
 use tokio::task::JoinHandle;
 
+mod uploads;
+
 #[test]
 fn single_use_expiring_invitation_and_approval() -> Result<()> {
     let access = Access::new()?;
@@ -22,7 +24,7 @@ fn single_use_expiring_invitation_and_approval() -> Result<()> {
     access.consume(&current, [2; 32])?;
     assert!(access.consume(&current, [2; 32]).is_err());
     assert!(access.invite().is_err());
-    assert!(access.decide("stale", true, true).is_err());
+    assert!(access.decide("stale", Some(Permission::Operate)).is_err());
     let status = access.snapshot();
     let request = status["pending"]["request"].as_str().unwrap();
     assert!(status.get("invitation").is_none());
@@ -32,12 +34,12 @@ fn single_use_expiring_invitation_and_approval() -> Result<()> {
             SystemTime::now().checked_sub(EXPIRY).unwrap(),
         );
     }
-    assert!(access.decide(request, true, true).is_err());
+    assert!(access.decide(request, Some(Permission::Operate)).is_err());
     let current = decode32(&access.invite()?)?;
     access.consume(&current, [3; 32])?;
-    assert!(access.decide(request, true, true).is_err());
+    assert!(access.decide(request, Some(Permission::Operate)).is_err());
     let status = access.snapshot();
-    access.decide(status["pending"]["request"].as_str().unwrap(), false, true)?;
+    access.decide(status["pending"]["request"].as_str().unwrap(), None)?;
     assert!(access.snapshot().get("paired").is_none());
     Ok(())
 }
@@ -129,8 +131,21 @@ impl Harness {
         host: &[u8; 32],
         permit: bool,
     ) -> Result<(Client, JoinHandle<Result<()>>)> {
+        self.attach_version(host, permit, false).await
+    }
+
+    async fn attach_version(
+        &self,
+        host: &[u8; 32],
+        permit: bool,
+        files: bool,
+    ) -> Result<(Client, JoinHandle<Result<()>>)> {
         let (socket, task) = self.open()?;
-        let mut client = Client::connect(socket, self.binding, &self.viewer, host).await?;
+        let mut client = if files {
+            Client::connect_files(socket, self.binding, &self.viewer, host).await?
+        } else {
+            Client::connect(socket, self.binding, &self.viewer, host).await?
+        };
         assert!(matches!(client.recv().await?,Message::Access{operate,lease:0} if operate==permit));
         let mut next = 0;
         loop {
@@ -191,13 +206,13 @@ async fn execute(client: &mut Client, lease: u64, command: &str, expected: &str)
 async fn exercise(h: &Harness) -> Result<()> {
     let (host, request) = h.pair().await?;
     h.denied(&host).await?;
-    h.access.decide(&request, true, false)?;
+    h.access.decide(&request, Some(Permission::View))?;
     let (mut client, task) = h.attach(&host, false).await?;
     client.send(Command::Control { take: true }).await?;
     assert!(task.await?.is_err());
     h.access.revoke();
     let (host, request) = h.pair().await?;
-    h.access.decide(&request, true, true)?;
+    h.access.decide(&request, Some(Permission::Operate))?;
     let (mut client, task) = h.attach(&host, true).await?;
     let first = control(&mut client, true).await?;
     // The Agent selects the login shell from passwd (which may be fish).

@@ -1,13 +1,30 @@
-import { computed, effect, List, signal, Text, View, type ListRef } from "nsh";
+import { computed, effect, List, signal, Text, View, windowSize, type ListRef } from "nsh";
 import { Icon } from "nsh-icon";
-import { Check, Monitor, Settings, X } from "nsh-icon-lucide";
-import { Button } from "nsh-longbridge";
+import { Check, Monitor, MonitorUp, PanelsTopLeft, Server, Settings, X } from "nsh-icon-lucide";
+import { Button, Tooltip } from "nsh-longbridge";
 import { SessionLabel, sessionName } from "./SessionLabel";
 import type { WorkspaceProps } from "./Workspace";
 
-interface SidebarProps extends Pick<WorkspaceProps, "sessions" | "active" | "onSelect" | "onSettings"> {
+interface SidebarProps extends Pick<WorkspaceProps, "sessions" | "active" | "onSelect" | "onSettings" | "onRemote" | "onSsh" | "onTools" | "timer"> {
   device: string;
   dismiss?: () => void;
+}
+
+const short = () => windowSize().height < 360;
+
+function Action(props: { label: string; icon: string; onPress?: () => void; drawer: boolean; badge?: string }) {
+  const label = () => props.badge ? `${props.label} · ${props.badge}` : props.label;
+  return (
+    <Button variant="ghost" iconOnly={short()} accessibilityLabel={label()} onPress={() => props.onPress?.()}
+      tooltip={short() ? <Tooltip>{label()}</Tooltip> : undefined}
+      class={short() ? "min-h-12 min-w-12" : props.drawer ? "h-12 justify-start" : "h-9 justify-start"}>
+      <Icon icon={props.icon} size={short() ? 18 : 16} />
+      <If when={!short()}>
+        <Text class="flex-1">{props.label}</Text>
+        <If when={props.badge}><Text class="text-sm text-primary">{props.badge}</Text></If>
+      </If>
+    </Button>
+  );
 }
 
 export function Sidebar(props: SidebarProps) {
@@ -30,7 +47,7 @@ export function Sidebar(props: SidebarProps) {
           </Button>
         </If>
       </View>
-      <Text role="header" class="px-3 pt-3 pb-1 text-sm font-medium text-muted-foreground">终端会话</Text>
+      <If when={!short()}><Text role="header" class="px-3 pt-3 pb-1 text-sm font-medium text-muted-foreground">终端会话</Text></If>
       <List ref={list} testID="workspace-sessions" class="flex-1 min-h-0" contentClass="px-1 pb-1"
         each={props.sessions} keyExtractor={item => item.id} estimatedItemSize={props.dismiss ? 48 : 36}>
         {(item) => (
@@ -43,12 +60,17 @@ export function Sidebar(props: SidebarProps) {
         )}
       </List>
       <If when={props.onSettings}>
-        <View class="border-t border-border p-1">
-          <Button variant="ghost" class={props.dismiss ? "h-12 justify-start" : "h-9 justify-start"}
-            accessibilityLabel="终端设置" onPress={() => props.onSettings?.()}>
-            <Icon icon={Settings} size={16} />
-            <Text>终端设置</Text>
-          </Button>
+        <View class={short() ? "border-t border-border p-1 flex-row justify-between" : "border-t border-border p-1"}>
+          <If when={props.onSsh}>
+            <Action label="SSH 主机" icon={Server} drawer={!!props.dismiss} onPress={props.onSsh} />
+          </If>
+          <If when={props.onRemote}>
+            <Action label="远程终端" icon={MonitorUp} drawer={!!props.dismiss} onPress={props.onRemote} />
+          </If>
+          <If when={props.onTools}>
+            <Action label="终端工具" icon={PanelsTopLeft} drawer={!!props.dismiss} onPress={props.onTools} badge={props.timer} />
+          </If>
+          <Action label="终端设置" icon={Settings} drawer={!!props.dismiss} onPress={props.onSettings} />
         </View>
       </If>
     </View>

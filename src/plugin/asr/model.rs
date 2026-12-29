@@ -2,7 +2,6 @@
 use std::time::Duration;
 
 use anyhow::{Result, bail, ensure};
-use futures::StreamExt;
 use reqwest::{Client, StatusCode, header};
 use sha2::{Digest, Sha256};
 
@@ -58,7 +57,7 @@ async fn receive(client: &Client, url: &str, size: usize, bytes: &mut Vec<u8>) -
     if start > 0 && start < size {
         request = request.header(header::RANGE, format!("bytes={start}-"));
     }
-    let response = request.send().await?.error_for_status()?;
+    let mut response = request.send().await?.error_for_status()?;
     match response.status() {
         StatusCode::OK => bytes.clear(), // Server ignored Range; restart from zero.
         StatusCode::PARTIAL_CONTENT if start > 0 && start < size => {
@@ -79,9 +78,7 @@ async fn receive(client: &Client, url: &str, size: usize, bytes: &mut Vec<u8>) -
     {
         bail!("unexpected model package length");
     }
-    let mut stream = response.bytes_stream();
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk?;
+    while let Some(chunk) = response.chunk().await? {
         if chunk.len() > size.saturating_sub(bytes.len()) {
             bail!("model package exceeds its pinned size");
         }

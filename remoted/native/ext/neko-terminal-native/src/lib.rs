@@ -1,10 +1,14 @@
 //! Local system shells, replay observers and explicitly paired remote panels.
 mod assets;
+mod files;
 mod local;
+mod managed;
 
 #[cfg(target_os = "linux")]
 pub mod handoff;
 mod observer;
+mod plugins;
+pub use plugins::DesktopPlugins;
 mod protocol;
 pub use protocol::DesktopProtocol;
 mod remote;
@@ -16,13 +20,16 @@ use session::Screen;
 pub use session::{Subscription, Update};
 use std::{cell::RefCell, rc::Rc};
 
-/// No arbitrary command runner, raw VT or caller-selected network endpoint.
+/// No arbitrary command runner, raw VT or caller-selected remote bridge endpoint.
 #[native_module("neko-terminal-native")]
 fn native(registry: &mut Registry) {
     registry.register::<SharedScreen>();
     registry.register::<local::LocalTerminal>();
+    registry.register::<managed::ManagedTerminal>();
+    registry.module::<managed::ManagedSessions>();
     registry.register::<remote::RemoteTerminal>();
     registry.module::<DesktopProtocol>();
+    registry.module::<DesktopPlugins>();
     assets::register(registry);
 }
 
@@ -150,10 +157,15 @@ mod tests {
                 .iter()
                 .map(|s| s.export.as_str())
                 .collect::<Vec<_>>(),
-            ["LocalTerminal", "RemoteTerminal", "SharedScreen"]
+            [
+                "LocalTerminal",
+                "ManagedTerminal",
+                "RemoteTerminal",
+                "SharedScreen"
+            ]
         );
         let modules = reg.module_specs();
-        assert_eq!(modules.len(), 1);
+        assert_eq!(modules.len(), 3);
         assert_eq!(modules[0].name, "DesktopProtocol");
         assert_eq!(
             modules[0]
@@ -162,6 +174,24 @@ mod tests {
                 .map(|f| f.name)
                 .collect::<Vec<_>>(),
             ["association", "ming", "launch"]
+        );
+        assert_eq!(modules[1].name, "desktopPlugins");
+        assert_eq!(
+            modules[1]
+                .functions
+                .iter()
+                .map(|f| f.name)
+                .collect::<Vec<_>>(),
+            ["configure", "invoke"]
+        );
+        assert_eq!(modules[2].name, "managedSessions");
+        assert_eq!(
+            modules[2]
+                .functions
+                .iter()
+                .map(|f| f.name)
+                .collect::<Vec<_>>(),
+            ["edit", "list"]
         );
         assert!(reg.class_specs().is_empty());
     }

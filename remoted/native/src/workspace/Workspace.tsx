@@ -1,4 +1,4 @@
-import { computed, effect, keymap, platform, signal, Text, View, windowSize, type JSX } from "nsh";
+import { computed, keymap, linkedSignal, platform, Text, View, windowSize, type JSX } from "nsh";
 import { Icon } from "nsh-icon";
 import { PanelLeft, Plus, Terminal } from "nsh-icon-lucide";
 import { Button, Sheet, SheetContent, Tooltip } from "nsh-longbridge";
@@ -10,8 +10,10 @@ export interface WorkspaceSession {
   /** Non-empty and stable within this workspace, independent of the display title. */
   id: string;
   title: string;
+  paneCount?: number;
+  ssh?: boolean;
   /** Reported identity and activity only. Never inferred from terminal output. */
-  agent?: { name: string; status?: string };
+  agent?: { name: string; status?: string; description?: string };
 }
 
 export interface WorkspaceProps {
@@ -20,7 +22,12 @@ export interface WorkspaceProps {
   active: string | null;
   onSelect: (id: string) => void;
   onCreate?: () => void;
-  onActivate?: () => void;
+  onRename?: (id: string) => void;
+  actions?: JSX.Element;
+  onSsh?: () => void;
+  onTools?: () => void;
+  timer?: string;
+  onActivate?: (pressedId?: string) => void;
   onSettings?: () => void;
   onRemote?: () => void;
   onClose?: (id: string) => void;
@@ -33,13 +40,9 @@ export interface WorkspaceProps {
 
 export function Workspace(props: WorkspaceProps) {
   const compact = computed(() => !platform.desktop || windowSize().width < 760);
-  const drawer = signal(false);
+  const drawer = linkedSignal(() => { compact(); return false; });
   const selected = computed(() => props.sessions.findIndex(session => session.id === props.active));
   const device = () => props.deviceName ?? (platform.desktop ? "本机" : "未选择设备");
-
-  effect(() => {
-    if (!compact()) drawer.set(false);
-  });
 
   function select(id: string) {
     drawer.set(false);
@@ -48,7 +51,7 @@ export function Workspace(props: WorkspaceProps) {
 
   function activate(id: string) {
     select(id);
-    props.onActivate?.();
+    props.onActivate?.(id);
   }
 
   function settings() {
@@ -56,10 +59,25 @@ export function Workspace(props: WorkspaceProps) {
     props.onSettings?.();
   }
 
+  function fromSidebar(action?: () => void) {
+    drawer.set(false);
+    action?.();
+  }
+  const sidebar = {
+    onSsh: () => fromSidebar(props.onSsh), onTools: () => fromSidebar(props.onTools),
+    onRemote: () => fromSidebar(props.onRemote),
+  };
+
   function step(delta: number) {
     const count = props.sessions.length;
     if (selected() < 0 || count < 2) return;
     select(props.sessions[(selected() + delta + count) % count].id);
+  }
+
+  function wheel(delta: number) {
+    if (drawer() || props.shortcutsBlocked?.()) return;
+    step(delta);
+    props.onActivate?.();
   }
 
   // Over-focused bindings also fire inside dialogs. Check at dispatch, not
@@ -89,7 +107,10 @@ export function Workspace(props: WorkspaceProps) {
     <View class="flex-1 min-h-0 min-w-0 flex-row bg-background">
       <If when={!compact()}>
         <View class="w-56 shrink-0 border-r border-border bg-card" testID="workspace-sidebar">
-          <Sidebar device={device()} sessions={props.sessions} active={props.active} onSelect={activate} onSettings={props.onSettings ? settings : undefined} />
+          <Sidebar device={device()} sessions={props.sessions} active={props.active} onSelect={activate}
+            onSsh={props.onSsh ? sidebar.onSsh : undefined} onTools={props.onTools ? sidebar.onTools : undefined}
+            timer={props.timer} onRemote={props.onSettings && props.onRemote ? sidebar.onRemote : undefined}
+            onSettings={props.onSettings ? settings : undefined} />
         </View>
       </If>
       <View class="flex-1 min-w-0 min-h-0">
@@ -105,20 +126,23 @@ export function Workspace(props: WorkspaceProps) {
             >
               <SheetContent side="left" showCloseButton={false} style={{ width: Math.max(0, Math.min(320, windowSize().width - 48)) }}>
                 <Sidebar device={device()} sessions={props.sessions} active={props.active} onSelect={activate}
+                  onSsh={props.onSsh ? sidebar.onSsh : undefined} onTools={props.onTools ? sidebar.onTools : undefined}
+                  timer={props.timer} onRemote={props.onSettings && props.onRemote ? sidebar.onRemote : undefined}
                   onSettings={props.onSettings ? settings : undefined}
                   dismiss={() => drawer.set(false)} />
               </SheetContent>
             </Sheet>
           </If>
           <SessionTabs sessions={props.sessions} active={props.active} compact={compact()} onSelect={select}
-            onClose={props.onClose} onActivate={props.onActivate} />
+            onClose={props.onClose} onActivate={props.onActivate} onRename={props.onRename} onStep={wheel} />
           <If when={props.onCreate}>
             <Button variant="ghost" iconOnly accessibilityLabel="新建终端" tooltip={<Tooltip>新建终端</Tooltip>}
               class={compact() ? "min-w-12 min-h-12" : ""} onPress={() => props.onCreate?.()}>
               <Icon icon={Plus} size={compact() ? 20 : 16} />
             </Button>
           </If>
-          <If when={props.onRemote}>
+          {props.actions}
+          <If when={!props.onSettings && props.onRemote}>
             <Button variant="ghost" class={compact() ? "min-h-12 px-1" : ""}
               onPress={() => props.onRemote?.()}>远程终端</Button>
           </If>

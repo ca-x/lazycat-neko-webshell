@@ -21,6 +21,8 @@ fn only_scoped_actions_and_read_only_by_default() {
         json!({"action":"start", "selector":"demo@one", "pane":"pane-1", "apiKey":"key"}),
         json!({"action":"start", "selector":"demo@one"}),
         json!({"action":"approve", "operate":true}),
+        json!({"action":"approve", "request":"a", "operate":true, "files":"true"}),
+        json!({"action":"approve", "request":"a", "files":true, "path":"/tmp"}),
         json!({"action":"invite", "owner":"owner"}),
     ] {
         assert!(serde_json::from_value::<Action>(request).is_err());
@@ -28,8 +30,28 @@ fn only_scoped_actions_and_read_only_by_default() {
     let approve = json!({"action":"approve", "request":"a"});
     assert!(matches!(
         serde_json::from_value(approve),
-        Ok(Action::Approve { operate: false, .. })
+        Ok(Action::Approve {
+            operate: false,
+            files: false,
+            ..
+        })
     ));
+    assert!(matches!(
+        serde_json::from_value(json!({"action":"approve", "request":"a", "operate":true})),
+        Ok(Action::Approve {
+            operate: true,
+            files: false,
+            ..
+        })
+    ));
+    assert_eq!(
+        ready().view(Action::Approve {
+            request: "a".into(),
+            operate: false,
+            files: true,
+        }),
+        Err("上传文件需要同时授权终端控制")
+    );
 }
 
 #[test]
@@ -64,7 +86,8 @@ fn comparison_code_and_invitation_have_distinct_lifetimes() {
     assert!(
         job.view(Action::Approve {
             request: "stale".into(),
-            operate: true
+            operate: true,
+            files: false,
         })
         .is_err()
     );

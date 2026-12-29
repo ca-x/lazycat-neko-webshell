@@ -40,6 +40,8 @@ test("invalid permissions, malformed pairing codes and failed requests never exp
   for (const bad of [
     { state: "unknown" }, { pending: { request: "id", fingerprint: "" } }, { paired: { fingerprint: "id", operate: "false" } },
     { pending: { request: "id", fingerprint: "one" }, paired: { fingerprint: "two", operate: false } },
+    { paired: { fingerprint: "id", operate: false, files: true } },
+    { paired: { fingerprint: "id", operate: true, files: "false" } },
     { hostFingerprint: "  " }, { connected: "false" },
   ]) {
     api.body = { ...status, ...bad, invitation };

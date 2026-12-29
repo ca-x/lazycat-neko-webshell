@@ -1,6 +1,10 @@
 //! Owner-only control plane. The slot serializes start/stop/forget, not enrollment,
 //! platform lookups, or lease renewal. Those belong to a cancellable worker.
-use super::{ID, device, peer::Access, sharing};
+use super::{
+    ID, device,
+    peer::{Access, Permission},
+    sharing,
+};
 use crate::state::AppState;
 use axum::{
     Json,
@@ -34,6 +38,8 @@ pub(crate) enum Action {
         request: String,
         #[serde(default)]
         operate: bool,
+        #[serde(default)]
+        files: bool,
     },
     Reject {
         request: String,
@@ -144,15 +150,25 @@ impl Job {
                             .invite()
                             .map_err(|_| "请先处理请求或撤销当前配对")?,
                     ),
-                    Action::Approve { request, operate } => {
+                    Action::Approve {
+                        request,
+                        operate,
+                        files,
+                    } => {
+                        let permission = match (operate, files) {
+                            (false, false) => Permission::View,
+                            (true, false) => Permission::Operate,
+                            (true, true) => Permission::Upload,
+                            (false, true) => return Err("上传文件需要同时授权终端控制"),
+                        };
                         live.access
-                            .decide(&request, true, operate)
+                            .decide(&request, Some(permission))
                             .map_err(|_| "配对请求已变化或失效")?;
                         None
                     }
                     Action::Reject { request } => {
                         live.access
-                            .decide(&request, false, false)
+                            .decide(&request, None)
                             .map_err(|_| "配对请求已变化或失效")?;
                         None
                     }

@@ -1,6 +1,6 @@
 //! One explicitly shared terminal on an already connected TUN socket.
-//! There is no target selector, command runner, resize or file operation on
-//! this wire. Pairing and attaching are always separate TCP connections.
+//! Pairing and attaching are always separate TCP connections. Only NT2C
+//! supports uploads, and only after the owner grants access for a live lease.
 use anyhow::{Result, ensure};
 use neko_remoted_protocol::{
     MAX_CIPHERTEXT,
@@ -23,13 +23,40 @@ const WRITE: Duration = Duration::from_secs(4);
 const PAIRED: &[u8] = b"pending-owner-approval";
 const PAIR: &[u8] = b"NT1P";
 const CONNECT: &[u8] = b"NT1C";
+const CONNECT_FILES: &[u8] = b"NT2C";
 
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
-    Control { take: bool },
-    Input { lease: u64, data: String },
+    Control {
+        take: bool,
+    },
+    Input {
+        lease: u64,
+        data: String,
+    },
     Ping {},
+    UploadBegin {
+        lease: u64,
+        id: u64,
+        name: String,
+        size: u64,
+        sha256: String,
+    },
+    UploadChunk {
+        lease: u64,
+        id: u64,
+        offset: u64,
+        data: String,
+    },
+    UploadCommit {
+        lease: u64,
+        id: u64,
+    },
+    UploadCancel {
+        lease: u64,
+        id: u64,
+    },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -42,6 +69,21 @@ pub enum Message {
     },
     Screen(Frame),
     Pong {},
+    UploadReady {
+        lease: u64,
+    },
+    UploadProgress {
+        id: u64,
+        offset: u64,
+    },
+    UploadDone {
+        id: u64,
+        path: String,
+        sha256: String,
+    },
+    UploadFailed {
+        id: u64,
+    },
 }
 
 async fn write(socket: &mut TcpStream, bytes: &[u8]) -> Result<()> {
@@ -131,15 +173,36 @@ impl Client {
     }
 
     pub async fn connect(
-        mut socket: TcpStream,
+        socket: TcpStream,
         binding: TerminalBinding,
         viewer: &Identity,
         host: &[u8; 32],
     ) -> Result<Self> {
+        Self::attach(socket, binding, viewer, host, CONNECT).await
+    }
+
+    /// Negotiate NT2C on a fresh socket. Wait for UploadReady for the current
+    /// control lease before sending any upload requests.
+    pub async fn connect_files(
+        socket: TcpStream,
+        binding: TerminalBinding,
+        viewer: &Identity,
+        host: &[u8; 32],
+    ) -> Result<Self> {
+        Self::attach(socket, binding, viewer, host, CONNECT_FILES).await
+    }
+
+    async fn attach(
+        mut socket: TcpStream,
+        binding: TerminalBinding,
+        viewer: &Identity,
+        host: &[u8; 32],
+        prefix: &[u8],
+    ) -> Result<Self> {
         timeout(HANDSHAKE, async {
             socket.set_nodelay(true)?;
             let (pending, hello) = binding.initiate(viewer, host)?;
-            socket.write_all(CONNECT).await?;
+            socket.write_all(prefix).await?;
             write(&mut socket, &hello).await?;
             let channel = pending.finish(&handshake_record(&mut socket).await?)?;
             Ok(Self(Wire::new(socket, channel)))
@@ -158,6 +221,7 @@ impl Client {
 pub enum Incoming {
     Pair(TcpStream),
     Connect(TcpStream),
+    ConnectFiles(TcpStream),
 }
 
 impl Incoming {
@@ -168,6 +232,7 @@ impl Incoming {
         match prefix.as_slice() {
             PAIR => Ok(Self::Pair(socket)),
             CONNECT => Ok(Self::Connect(socket)),
+            CONNECT_FILES => Ok(Self::ConnectFiles(socket)),
             _ => anyhow::bail!("unknown terminal protocol"),
         }
     }

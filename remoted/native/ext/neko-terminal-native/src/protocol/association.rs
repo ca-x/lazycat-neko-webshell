@@ -133,7 +133,19 @@ fn update(action: &str, exe: &Path) -> Option<AssociationStatus> {
                 }
                 return None;
             }
-            update("check", exe)
+            // GIO invalidates its desktop/MIME cache via a file monitor. The
+            // first read can still name the previous app after both atomic
+            // writes. Recheck only on that mismatch, on the blocking worker;
+            // never repeat the writes or infer success from the files alone.
+            let mut result = update("check", exe)?;
+            for ms in [10, 25, 50, 100, 200] {
+                if result.state != "repair" {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(ms));
+                result = update("check", exe)?;
+            }
+            Some(result)
         }
         "unregister" if owned => {
             mime::associate(false)?;

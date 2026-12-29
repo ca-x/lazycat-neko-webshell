@@ -51,7 +51,8 @@ export const BUILTIN_PLUGINS = [
       "descriptionKey": "plugin.fileTransfer.description"
     },
     "resources": [
-      "files"
+      "files",
+      "ui"
     ],
     "configuration": {
       "version": 1,

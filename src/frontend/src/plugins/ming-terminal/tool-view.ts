@@ -37,14 +37,17 @@ export function renderShareTool(state: ToolState, tr: Translate): string {
     const viewer = pending ?? paired;
     const fingerprints = `${hostFingerprint ? detail("plugin.mingTerminal.host", hostFingerprint) : ""}
       ${viewer ? detail("plugin.mingTerminal.viewer", viewer.fingerprint) : ""}`;
+    const uploads = `${text("action.pluginFileUpload")} → <code dir="ltr" translate="no">~/MingUploads/</code> (≤ 64 MiB)`;
     if (paired) return `${fingerprints}
       <strong>${text(paired.operate ? "remote.operate" : "remote.readOnly")} · ${text(share.connected ? "status.connected" : "remote.disconnected")}</strong>
+      ${paired.files ? `<span>${uploads}</span>` : help("remote.noFiles")}
       ${button("revoke", "plugin.mingTerminal.revoke", "danger")}`;
     if (pending) return `<strong>${text("remote.pending")}</strong>${fingerprints}
       ${!hostFingerprint ? help("plugin.mingTerminal.missingHost") : ""}
       ${selected && hostFingerprint ? `
         <label class="switch"><input type="checkbox" name="verified" autocomplete="off" ${disabled}><span>${text("plugin.mingTerminal.verified")}</span></label>
         <label class="switch"><input type="checkbox" name="operate" autocomplete="off" ${disabled}><span>${text("plugin.mingTerminal.operate")}</span></label>
+        <label class="switch"><input type="checkbox" name="files" autocomplete="off" disabled><span>${uploads}</span></label>
         ${button("approve", "plugin.mingTerminal.approveRead", "primary", true)}` : ""}
       ${button("reject", "remote.reject")}`;
     return `${selected ? `${fingerprints}${help("plugin.mingTerminal.pairHelp")}

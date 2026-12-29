@@ -37,9 +37,9 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: |
           set -euo pipefail
-          if ! pkg-config --exists gio-unix-2.0; then
+          if ! pkg-config --exists gio-unix-2.0 alsa; then
             sudo apt-get update
-            sudo apt-get install -y libglib2.0-dev
+            sudo apt-get install -y libasound2-dev libglib2.0-dev
           fi
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target aarch64-linux-android --no-self-update
           curl --fail --location --retry 3 -o zig.tar.xz https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz

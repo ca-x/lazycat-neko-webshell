@@ -11,7 +11,7 @@ export type ToolState = {
   error?: MessageKey;
 };
 
-type Approval = { verified?: boolean; operate?: boolean };
+type Approval = { verified?: boolean; operate?: boolean; files?: boolean };
 
 // Replacing the tool DOM also clears the user's fingerprint confirmation.
 // Keep it only when a poll confirms the exact same request and identities.
@@ -20,7 +20,7 @@ function sameStatus(a: ShareStatus, b: ShareStatus): boolean {
     && a.code === b.code && a.verificationUri === b.verificationUri && a.invitation === b.invitation
     && a.hostFingerprint === b.hostFingerprint && a.pending?.request === b.pending?.request
     && a.pending?.fingerprint === b.pending?.fingerprint && a.paired?.fingerprint === b.paired?.fingerprint
-    && a.paired?.operate === b.paired?.operate && a.connected === b.connected;
+    && a.paired?.operate === b.paired?.operate && a.paired?.files === b.paired?.files && a.connected === b.connected;
 }
 
 export function createShareController(options: {
@@ -101,7 +101,9 @@ export function createShareController(options: {
     if (status.state !== "ready" || !matchesTarget(target, status) || status.paired) return;
     if (action === "invite" && !status.pending) return send({ action });
     if (action === "approve" && status.pending && status.hostFingerprint && approval.verified === true) {
-      return send({ action, request: status.pending.request, operate: approval.operate === true });
+      const operate = approval.operate === true;
+      return send({ action, request: status.pending.request, operate,
+        ...(operate && approval.files === true ? { files: true } : {}) });
     }
   }
 

@@ -73,6 +73,7 @@ impl Access {
                 }
                 Ok(record.len())
             }
+            _ => unreachable!("file messages belong to the attachment"),
         }
     }
 
@@ -85,13 +86,12 @@ impl Access {
                 self.requested = Some(take);
                 Some(Command::Control { take })
             }
-            (Phase::Control, Intent::Line(mut text)) => {
-                text.push('\r');
-                Some(Command::Input {
-                    lease: self.lease,
-                    data: encode(text.as_bytes()),
-                })
-            }
+            // Recheck live + operate + current lease here, not only when
+            // the input entered the queue. No JS-facing API takes a lease.
+            (Phase::Control, Intent::Input(input)) => Some(Command::Input {
+                lease: self.lease,
+                data: encode(input.bytes()),
+            }),
             _ => None,
         }
     }
@@ -118,10 +118,17 @@ async fn pump(
     mut receive: impl FnMut(&[u8]) -> Update,
 ) -> String {
     let mut access = Access::default();
+    let (files, requests) = async_channel::bounded(1);
+    let mut upload = super::upload::Upload::default();
+    let mut offered = false;
     let mut last = Instant::now();
     let mut ping = last + PING;
     let (mut records, mut bytes) = (0, 0);
     loop {
+        if access.phase() != Phase::Control {
+            upload.reset();
+            offered = false;
+        }
         if inbox.phase.get() != access.phase() {
             publish(access.phase());
         }
@@ -140,10 +147,25 @@ async fn pump(
             // The owner measures our silence independently. Continuous output
             // must not postpone the next ping on a read-only attachment.
             _ = sleep_until(ping) => Command::Ping {},
-            msg = client.recv(), if !yield_turn || !inbox.has_pending() => {
+            msg = client.recv(), if !yield_turn || (!inbox.has_pending() && !upload.can_send() && (upload.busy() || requests.is_empty())) => {
                 let Ok(msg) = msg else { return "lost".into() };
                 last = Instant::now();
                 records += 1;
+                match msg {
+                    Message::UploadReady{lease} => {
+                        if !offered && inbox.accepting_files() && access.phase() == Phase::Control && lease == access.lease {
+                            inbox.files.authorize(lease, files.clone());
+                            offered = true;
+                            publish(access.phase());
+                        }
+                        continue;
+                    }
+                    Message::UploadProgress{..} | Message::UploadFailed{..} | Message::UploadDone{..} => {
+                        if access.phase() == Phase::Control && offered {upload.receive(msg);}
+                        continue;
+                    }
+                    _ => ()
+                }
                 match access.receive(msg, &mut receive) {
                     Ok(n) => bytes += n,
                     Err(reason) => return reason,
@@ -153,6 +175,16 @@ async fn pump(
             intent = inbox.next() => {
                 let Some(cmd) = access.command(intent) else { continue };
                 if inbox.phase.get() != access.phase() { publish(access.phase()); }
+                cmd
+            }
+            _ = upload.ready(), if upload.busy() => {
+                let Some(cmd) = upload.next(access.lease) else { continue };
+                cmd
+            }
+            request = requests.recv(), if !upload.busy() => {
+                let Ok(file) = request else {continue};
+                if !offered || access.phase() != Phase::Control { continue; }
+                let Some(cmd) = upload.begin(file,access.lease) else {continue};
                 cmd
             }
         };

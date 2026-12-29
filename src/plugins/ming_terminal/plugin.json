@@ -5,7 +5,7 @@
   "description": "Share one existing LightOS terminal with an approved native viewer over a dedicated MingHub tunnel.",
   "input_schema_json": "{\"transport\":\"POST\",\"endpoint\":\"/api/ming-terminal\"}",
   "output_schema_json": "{\"state\":\"off|enrolling|starting|ready|error\"}",
-  "scopes": ["terminal", "network", "lightos"],
+  "scopes": ["terminal", "network", "lightos", "filesystem"],
   "accepted_content_types": ["application/json"],
   "produced_content_types": ["application/json"],
   "enabled": false,

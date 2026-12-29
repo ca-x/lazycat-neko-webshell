@@ -1,4 +1,4 @@
-import { cleanup, Scroll, signal, Text, View } from "nsh";
+import { Scroll, signal, Text, View } from "nsh";
 import { Button, Field, FieldLabel, Input } from "nsh-longbridge";
 import type { RemotePhase, RemoteStatus, RemoteTerminalRef } from "neko-terminal-native";
 
@@ -96,41 +96,6 @@ export function RemoteBar(props: Controls) {
         <Button variant="outline" onPress={() => props.api.control(false)}>释放控制</Button>
       </If>
       <Button variant="ghost" onPress={() => props.api.disconnect()}>断开</Button>
-    </View>
-  );
-}
-
-// A new grant gets a fresh input and draft, never a previous lease's text.
-export function RemoteInput(props: { api: Actions }) {
-  const draft = signal("");
-  const error = signal(false);
-  let pending = false;
-  let closed = false;
-  cleanup(() => { closed = true; });
-  async function send() {
-    if (pending || closed) return;
-    pending = true;
-    const line = draft();
-    try {
-      const accepted = await props.api.sendLine(line);
-      if (closed) return;
-      error.set(!accepted);
-      if (accepted && draft() === line) draft.set("");
-    } catch {
-      if (!closed) error.set(true);
-    } finally {
-      pending = false;
-    }
-  }
-  return (
-    <View class="gap-1">
-      <If when={error()}><Text class="text-xs text-destructive">未发送。请确认仍有控制权，并输入不超过 4095 字节的单行文本。</Text></If>
-      <View class="flex-row gap-2 items-center">
-        <Input testID="remote-input" class="flex-1 min-w-0" accessibilityLabel="远程终端输入" placeholder="按 Enter 发送一行"
-          autoComplete="off" autoCorrect={false} autoCapitalize="none" submitBehavior="submit" value={draft()}
-          onChange={({ value }) => draft.set(value)} onSubmit={() => void send()} />
-        <Button onPress={() => void send()}>发送</Button>
-      </View>
     </View>
   );
 }

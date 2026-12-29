@@ -18,9 +18,30 @@ unset NSH_KEYSTORE_PASSWORD GHOSTTY_VT_LIB_DIR GHOSTTY_VT_INCLUDE_DIR GHOSTTY_VT
 mkdir -p "$HOME" "$NSH_HOME" "$work/source/.cargo"
 
 # Use a snapshot, not the invoking tree's Cargo config, locks or NSH build output.
+shared_sources=(
+    crates/program-status
+    crates/hc-client
+    src/herdr_socket_contract.json
+    src/herdr/native_input.rs
+    remoted/host/src/herdr/transport.rs
+    remoted/host/src/hc/launch.rs
+    remoted/host/src/hc/fixture.py
+    src/plugins/file_transfer
+    crates/plugin
+    remoted/client/src/ui/icons/agents
+    src/frontend/src/herdr-activity.ts
+    src/frontend/src/herdr-agent-icons.ts
+    src/plugins/ai_chat
+    src/plugins/pomodoro
+    src/plugins/terminal_diagnostics
+    src/plugins/tinyasr
+    src/plugins/white_noise
+    src/plugins/zellij
+    src/plugin/asr/model.rs
+)
 tar -C "$root" --exclude=target --exclude=.nsh --exclude=.cargo -cf - \
     remoted/{Cargo.toml,Cargo.lock,protocol,transport,direct,native,themes,client/src/ui/theme.json} \
-    src/frontend/public/fonts | tar -C "$work/source" -xf -
+    "${shared_sources[@]}" src/frontend/public/fonts | tar -C "$work/source" -xf -
 cd "$work/source/remoted/native"
 ext=ext/neko-terminal-native
 python3 "$tools/inputs.py" "$ext/Cargo.lock" --prepare

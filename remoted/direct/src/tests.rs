@@ -1,6 +1,6 @@
 use super::*;
 use neko_remoted_protocol::{
-    encode,
+    FILE_CHUNK, encode,
     screen::{Event, MAX_OUTPUT},
 };
 use tokio::net::TcpListener;
@@ -75,6 +75,47 @@ async fn channel() -> Result<(Client, Server)> {
             Server::accept(socket, ACTIVE, &host, viewer.public()).await
         }
     )
+}
+
+#[tokio::test]
+async fn nt2c_distinguishes_uploads_and_fits_a_whole_chunk() -> Result<()> {
+    let viewer = Identity::generate()?;
+    let host = Identity::generate()?;
+    let (client, server) = sockets().await?;
+    let (mut client, mut server) = tokio::try_join!(
+        Client::connect_files(client, ACTIVE, &viewer, host.public()),
+        async {
+            let Incoming::ConnectFiles(socket) = Incoming::read(server).await? else {
+                panic!("expected NT2C")
+            };
+            Server::accept(socket, ACTIVE, &host, viewer.public()).await
+        }
+    )?;
+    server.send(Message::UploadReady { lease: 9 }).await?;
+    assert!(matches!(
+        client.recv().await?,
+        Message::UploadReady { lease: 9 }
+    ));
+    let expected = encode(&[0xff; FILE_CHUNK]);
+    let request = Command::UploadChunk {
+        lease: 9,
+        id: u64::MAX,
+        offset: u64::MAX,
+        data: expected.clone(),
+    };
+    let (_, received) = tokio::try_join!(client.send(request), server.recv())?;
+    assert!(
+        matches!(received, Command::UploadChunk { lease: 9, id: u64::MAX, offset: u64::MAX, data } if data == expected)
+    );
+    assert_eq!(
+        pack(&Message::UploadProgress { id: 1, offset: 0 })?,
+        br#"{"type":"upload_progress","id":1,"offset":0}"#
+    );
+    assert!(
+        unpack::<Command>(br#"{"type":"upload_commit","id":1,"lease":9,"overwrite":true}"#)
+            .is_err()
+    );
+    Ok(())
 }
 
 #[tokio::test]

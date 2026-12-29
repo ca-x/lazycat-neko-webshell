@@ -1,28 +1,32 @@
 import { signal, View, windowSize, type JSX } from "nsh";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "nsh-longbridge";
 import { RemoteTerminal, type RemoteStatus, type RemoteTerminalRef } from "neko-terminal-native";
-import { RemoteBar, RemoteInput, RemoteSetup } from "./RemoteControls";
+import { RemoteBar, RemoteSetup } from "./RemoteControls";
+import { RemoteInput } from "./RemoteInput";
 
-export function RemotePanel(props: { open: boolean; onClose: () => void }) {
+export function RemotePanel(props: { filesEnabled?: boolean; open: boolean; onClose: () => void }) {
   return (
     <Dialog open={props.open} accessibilityLabel="远程终端" onOpenChange={({ open }) => { if (!open) props.onClose(); }}>
       {/* Do not mount in response to a URI, or keep the socket alive through the close animation. */}
-      <If when={props.open}><RemoteSession /></If>
+      <If when={props.open}><RemoteSession filesEnabled={props.filesEnabled} /></If>
     </Dialog>
   );
 }
 
-function RemoteSession() {
+function RemoteSession(props: { filesEnabled?: boolean }) {
+  const dropped = signal(0);
   const api = signal<RemoteTerminalRef>();
   const status = signal<RemoteStatus>();
   return (
-    <RemoteContent status={status()} api={api()}>
-      <RemoteTerminal class="flex-1 min-h-0" ref={api} onStatus={status.set} />
+    <RemoteContent filesEnabled={props.filesEnabled} dropped={dropped()} status={status()} api={api()}>
+      <RemoteTerminal class="flex-1 min-h-0" ref={api} onStatus={status.set} onFileDropped={() => dropped.update(n => n + 1)} />
     </RemoteContent>
   );
 }
 
 export function RemoteContent(props: {
+  filesEnabled?: boolean;
+  dropped?: number;
   status?: RemoteStatus;
   api?: Omit<RemoteTerminalRef, "node">;
   children: JSX.Element;
@@ -43,7 +47,7 @@ export function RemoteContent(props: {
         role="image" accessibilityLabel="共享终端画面">
         {props.children}
       </View>
-      <If when={props.status?.phase === "control"}><RemoteInput api={props.api!} /></If>
+      <If when={props.status?.phase === "control"}><RemoteInput api={props.api!} filesEnabled={props.filesEnabled} filesReady={props.status?.filesReady} target={props.status?.target} dropped={props.dropped} /></If>
     </DialogContent>
   );
 }

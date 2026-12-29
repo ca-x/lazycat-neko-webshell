@@ -26,6 +26,8 @@ pub(super) async fn run(
 ) -> Result<String> {
     tokio::time::timeout(Duration::from_mins(2), async {
         let mut command = Command::new(executable()?);
+        #[cfg(windows)]
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
         command
             .env_clear()
             .arg(model)
@@ -38,9 +40,9 @@ pub(super) async fn run(
         } else {
             command.stdin(Stdio::null());
         }
-        let mut child = command
-            .spawn()
-            .context("TinyASR recognizer unavailable; install neko-tinyasr next to WebShell")?;
+        let mut child = command.spawn().context(
+            "TinyASR recognizer unavailable; install neko-tinyasr next to the application",
+        )?;
         if let Some((_, samples)) = recording {
             let pcm = samples
                 .into_iter()

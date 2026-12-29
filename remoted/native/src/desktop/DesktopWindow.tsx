@@ -14,7 +14,7 @@ export function DesktopWindow() {
     try {
       const answer = await AlertDialog.show({
         title: "退出小橘终端？",
-        description: `将关闭 ${running} 个本机终端，正在运行的任务可能会中断。`,
+        description: `将关闭 ${running} 个终端，正在运行的任务可能会中断。`,
         actions: [
           { id: "cancel", label: "取消", role: "cancel" },
           { id: "quit", label: "退出", role: "destructive" },

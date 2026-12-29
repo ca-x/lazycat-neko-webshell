@@ -59,6 +59,9 @@ test("both fingerprints are shown, approval starts disabled and read-only, and m
   assert.match(html, /viewer-fingerprint/);
   assert.match(html, /name="verified"/);
   assert.match(html, /name="operate"/);
+  assert.match(html, /name="files"[^>]+disabled/);
+  assert.match(html, /~\/MingUploads\//);
+  assert.match(html, /64 MiB/);
   assert.match(html, /data-share="approve" disabled>Approve read-only access/);
   assert.doesNotMatch(html, /checked|opaque-id|data-share="invite"/);
   for (const other of [view({ ...pending, hostFingerprint: undefined }), view(pending, { target: undefined })]) {
@@ -80,6 +83,8 @@ test("pairing codes stay in the selected pane's text only; pairing and revocatio
   assert.match(paired, /data-share="revoke"/);
   assert.ok(paired.includes(enMessages["remote.operate"]));
   assert.ok(paired.includes(enMessages["status.connected"]));
+  assert.ok(paired.includes(enMessages["remote.noFiles"]));
+  assert.match(view({ ...ready, paired: { fingerprint: "viewer", operate: true, files: true } }), /~\/MingUploads\//);
 });
 
 test("server and owner-supplied strings are HTML escaped", () => {

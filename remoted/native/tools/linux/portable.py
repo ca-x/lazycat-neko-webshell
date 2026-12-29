@@ -65,9 +65,18 @@ def test(program):
     try:
         focus()
         assert not desktop.exists(), 'registered without confirmation'
-        smoke.click(664, 436)  # 1100 x 760 default window, first-launch confirmation
+        # Registration is opt-in, including on the first launch (1100 x 760 window).
+        smoke.press('Control_L', 'comma')
+        time.sleep(.5)
+        smoke.click(147, 395)  # Settings -> Ming integration
+        time.sleep(.25)
+        assert not desktop.exists(), 'opening integration settings changed the default'
+        smoke.click(450, 262)  # Register for this user
         smoke.wait_for(desktop.exists, 'missing user desktop entry')
         assert f'Exec="{program}" %u' in desktop.read_text()
+        time.sleep(.4)
+        smoke.press('Escape')
+        time.sleep(.4)
         smoke.line('echo $$ > before; stty size > grid')
         pid = smoke.read('before')
         launch(program)

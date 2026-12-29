@@ -1,5 +1,5 @@
-import { Scroll, Text, View, windowSize } from "nsh";
-import { Button, Dialog, DialogContent, DialogHeader, DialogTitle } from "nsh-longbridge";
+import { Text, View } from "nsh";
+import { Button } from "nsh-longbridge";
 import type { Protocol } from "./protocol";
 
 const labels: Record<string, string> = {
@@ -12,31 +12,6 @@ const labels: Record<string, string> = {
   error: "关联不可用",
   appimage: "AppImage 暂不能验证运行身份，请使用解压版",
 };
-
-export function ProtocolPrompt(props: { model: Protocol; onDismiss: () => void }) {
-  const model = props.model;
-  function cancel() {
-    if (!model.busy()) { model.dismiss(); props.onDismiss(); }
-  }
-  return (
-    <Dialog open={model.prompt()} accessibilityLabel="注册小橘终端协议" onOpenChange={({ open }) => { if (!open) cancel(); }}>
-      <DialogContent style={{ width: Math.min(392, windowSize().width - 24), maxHeight: windowSize().height - 16 }}
-        overlayClass="bg-overlay/40">
-        <DialogHeader><DialogTitle>允许鸣台唤起小橘终端？</DialogTitle></DialogHeader>
-        <Scroll class="min-h-0 shrink" contentClass="gap-3 p-1">
-          <Text class="text-sm text-muted-foreground">仅为当前用户设置 neoko-terminal:// 默认应用。不会授予终端权限，稍后可在设置中更改。</Text>
-          <If when={model.association().state !== "missing"}>
-            <Text class="text-sm text-foreground">{labels[model.association().state]}</Text>
-          </If>
-          <View class="flex-row gap-2 justify-end flex-wrap">
-            <Button variant="outline" disabled={model.busy()} onPress={cancel}>暂不注册</Button>
-            <Button disabled={model.busy()} onPress={() => { void model.update("register").then(props.onDismiss); }}>设为默认</Button>
-          </View>
-        </Scroll>
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 export function ProtocolSettings(props: { model: Protocol }) {
   const { ming, sender, busy, association, update, error } = props.model;

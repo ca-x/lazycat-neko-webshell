@@ -13,6 +13,7 @@ use neko_remoted_protocol::{
 use nsh_core::prelude::*;
 use std::{
     cell::{Cell, RefCell},
+    collections::VecDeque,
     net::SocketAddrV4,
     rc::Rc,
     sync::{Arc, Mutex},
@@ -94,69 +95,104 @@ async fn pair(hint: &RoutingHint, code: Zeroizing<String>) -> Result<Arc<Pairing
 }
 
 async fn connect(hint: &RoutingHint, pin: &Pairing) -> Result<Client, &'static str> {
+    // Old owners reject NT2C before the handshake. Re-dial once with NT1C,
+    // still on the verified TUN, with the same pairing pin. No upload fallback.
+    if let Ok(client) =
+        Client::connect_files(dial(hint).await?, binding(hint), &pin.viewer, &pin.host).await
+    {
+        return Ok(client);
+    }
     Client::connect(dial(hint).await?, binding(hint), &pin.viewer, &pin.host)
         .await
         .map_err(|_| "approval")
 }
 
-/// The engine thread owns both the NSH methods and the socket task. One
-/// pending intent at most; release and disconnect preempt an unsent line.
+// A burst of hardware events can arrive in one engine turn. Bound both the
+// count and (via Input) the size, and never defer input in the TSX layer.
+const MAX_PENDING: usize = 64;
+
 #[derive(Default)]
 pub(super) struct Inbox {
     pub(super) phase: Cell<Phase>,
-    pending: RefCell<Option<Intent>>,
+    pub(super) files: crate::files::Slot,
+    pending: RefCell<VecDeque<Intent>>,
+    stopping: Cell<bool>,
     changed: Notify,
     pub(super) stop: Notify,
 }
 
 impl Inbox {
+    pub(super) fn api(self: &Rc<Self>) -> RemoteTerminalApi {
+        let queue = self.clone();
+        RemoteTerminalApi(
+            Rc::new(move |intent| queue.submit(intent)),
+            self.files.clone(),
+        )
+    }
+
     pub(super) fn transition(&self, next: Phase) {
         if self.phase.replace(next) != next {
-            self.pending.take();
+            self.files.retire();
+            self.pending.borrow_mut().clear();
+            self.stopping.set(false);
         }
     }
 
     pub(super) fn submit(&self, intent: Intent) -> bool {
+        if self.stopping.get() {
+            return false;
+        }
+        let mut pending = self.pending.borrow_mut();
         match (self.phase.get(), &intent) {
             (
                 Phase::Missing | Phase::Unpaired | Phase::Verify | Phase::Ready,
                 Intent::Disconnect,
             ) => {
-                self.pending.take();
+                pending.clear();
                 return true;
             }
             (_, Intent::Disconnect) => {
-                self.pending.take();
+                pending.clear();
+                self.files.retire();
+                self.stopping.set(true);
                 self.stop.notify_one();
                 return true;
             }
+            // Release preempts the entire burst and fences later keys even
+            // before the socket task has dispatched the release command.
             (Phase::Control, Intent::Control(false)) => {
-                self.pending.take();
+                self.files.retire();
+                pending.clear()
             }
-            (Phase::Control, Intent::Line(text))
-                if text.len() < 4096 && !text.chars().any(char::is_control) => {}
+            (Phase::Control, Intent::Input(_))
+                if pending.len() < MAX_PENDING
+                    && matches!(pending.front(), None | Some(Intent::Input(_))) => {}
             (Phase::Unpaired, Intent::Pair(_))
             | (Phase::Verify, Intent::Confirm)
             | (Phase::Verify | Phase::Ready, Intent::Forget)
             | (Phase::Ready, Intent::Connect)
-            | (Phase::Available, Intent::Control(true)) => {}
+            | (Phase::Available, Intent::Control(true))
+                if pending.is_empty() => {}
             _ => return false,
         }
-        if self.has_pending() {
-            return false;
-        }
-        self.pending.replace(Some(intent));
+        pending.push_back(intent);
         self.changed.notify_one();
         true
     }
 
+    pub(super) fn accepting_files(&self) -> bool {
+        self.phase.get() == Phase::Control
+            && !self.stopping.get()
+            && !matches!(self.pending.borrow().front(), Some(Intent::Control(false)))
+    }
+
     pub(super) fn has_pending(&self) -> bool {
-        self.pending.borrow().is_some()
+        !self.pending.borrow().is_empty()
     }
 
     pub(super) async fn next(&self) -> Intent {
         loop {
-            if let Some(intent) = self.pending.take() {
+            if let Some(intent) = self.pending.borrow_mut().pop_front() {
                 return intent;
             }
             self.changed.notified().await;
@@ -164,13 +200,14 @@ impl Inbox {
     }
 }
 
-pub(super) fn mount(cx: Scope<RemoteTerminalEvent>, screen: ComponentRef<SharedScreen>) {
+pub(super) fn mount(
+    cx: Scope<RemoteTerminalEvent>,
+    screen: ComponentRef<SharedScreen>,
+) -> crate::files::Slot {
     let route = OFFER.lock().unwrap().clone();
     let inbox = Rc::new(Inbox::default());
-    let queue = inbox.clone();
-    cx.methods(RemoteTerminalApi(Rc::new(move |intent| {
-        queue.submit(intent)
-    })));
+    let files = inbox.files.clone();
+    cx.methods(inbox.api());
     // NSH polls this task in Tokio's context. Unmounting cancels even a
     // pending handshake/send and drops this panel's socket and observer.
     spawn(async move {
@@ -183,6 +220,7 @@ pub(super) fn mount(cx: Scope<RemoteTerminalEvent>, screen: ComponentRef<SharedS
             inbox.transition(phase);
             cx.emit(RemoteTerminalEvent::Status(RemoteStatus {
                 phase,
+                files_ready: inbox.files.offered(),
                 target: target.clone(),
                 notice: notice.into(),
                 viewer: pair
@@ -263,6 +301,7 @@ pub(super) fn mount(cx: Scope<RemoteTerminalEvent>, screen: ComponentRef<SharedS
             }
         }
     });
+    files
 }
 
 #[cfg(test)]
@@ -303,7 +342,8 @@ mod tests {
 
     #[tokio::test]
     async fn pairing_confirmation_and_connection_cannot_be_queued_together() {
-        let inbox = Inbox::default();
+        let inbox = Rc::new(Inbox::default());
+        let api = inbox.api();
         for phase in [
             Phase::Missing,
             Phase::Unpaired,
@@ -313,7 +353,9 @@ mod tests {
             inbox.transition(phase);
             assert!(!inbox.submit(Intent::Connect));
             assert!(!inbox.submit(Intent::Control(true)));
-            assert!(!inbox.submit(Intent::Line(String::new())));
+            assert!(!api.send_line(String::new()));
+            assert!(!api.send_text("x".into()));
+            assert!(!api.send_key("Enter".into()));
         }
         assert!(inbox.submit(Intent::Confirm));
         assert!(!inbox.submit(Intent::Connect));
@@ -321,9 +363,32 @@ mod tests {
         inbox.transition(Phase::Ready);
         assert!(inbox.submit(Intent::Connect));
         assert!(!inbox.submit(Intent::Connect));
+    }
+
+    #[tokio::test]
+    async fn bursts_are_bounded_and_disconnect_or_release_fences_the_whole_queue() {
+        let inbox = Rc::new(Inbox::default());
+        let api = inbox.api();
         inbox.transition(Phase::Control);
-        assert!(inbox.submit(Intent::Line("discard".into())));
-        assert!(inbox.submit(Intent::Disconnect));
-        assert!(inbox.pending.take().is_none());
+        for _ in 0..MAX_PENDING {
+            assert!(api.send_key("ArrowUp".into()));
+        }
+        assert!(!api.send_text("overflow".into()));
+        api.control(false);
+        assert!(!api.send_key("Enter".into()));
+        assert!(matches!(inbox.next().await, Intent::Control(false)));
+        assert!(!inbox.has_pending());
+        inbox.transition(Phase::Releasing);
+        assert!(!api.send_line("too late".into()));
+
+        inbox.transition(Phase::Control);
+        assert!(api.send_text("discard".into()));
+        assert!(api.send_key("Enter".into()));
+        api.disconnect();
+        assert!(!api.send_line("stopping".into()));
+        assert!(!inbox.has_pending());
+        inbox.transition(Phase::Ready);
+        assert!(!api.send_key("Enter".into()));
+        assert!(inbox.submit(Intent::Connect));
     }
 }

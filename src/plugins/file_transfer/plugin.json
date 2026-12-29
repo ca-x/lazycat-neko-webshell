@@ -26,7 +26,8 @@
     "backends": "webshell,herdr,zellij,ssh"
   },
   "resources": [
-    "files"
+    "files",
+    "ui"
   ],
   "frontend": {
     "entry": "file-transfer/entry.ts",

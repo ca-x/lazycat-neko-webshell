@@ -90,6 +90,17 @@ test("approval requires both fingerprints, explicit verification, and a separate
   }
 });
 
+test("uploads require a separate explicit grant together with interactive access", async () => {
+  for (const [operate, files] of [[true, true], [false, true], [true, false], [true, "true"]]) {
+    const app = fixture(pending);
+    await app.act("status");
+    await app.act("approve", { verified: true, operate, files });
+    assert.deepEqual(app.calls.at(-1), {
+      action: "approve", request: "request-1", operate, ...(operate && files === true ? { files: true } : {}),
+    });
+  }
+});
+
 test("a different request or fingerprint forces the verification controls to be replaced", async () => {
   for (const change of [{ hostFingerprint: "other" }, { pending: { ...pending.pending, request: "new" } },
     { pending: { ...pending.pending, fingerprint: "new viewer" } }]) {

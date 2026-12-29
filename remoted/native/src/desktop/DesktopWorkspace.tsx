@@ -1,80 +1,72 @@
+import { effect, signal, View } from "nsh";
 import { Toaster } from "nsh-longbridge";
+import { Backends } from "./backends/Backends";
+import { ManagedPane } from "./backends/ManagedPane";
+import { desktopPlugins, managedSessions } from "neko-terminal-native";
 import { protocol } from "./protocol";
-import { ProtocolPrompt } from "./ProtocolSettings";
-import { effect, platform, signal, View } from "nsh";
-import { Workspace, type WorkspaceSession } from "../workspace/Workspace";
 import { preferences } from "./preferences";
 import { Settings } from "./Settings";
 import { LocalPane } from "./LocalPane";
 import { RemotePanel } from "./RemotePanel";
-
-interface LocalSession extends WorkspaceSession { ended?: boolean }
+import { localWorkspace } from "./local-workspace";
+import { TerminalWorkspace } from "./TerminalWorkspace";
+import { SshProfiles } from "./ssh/SshProfiles";
+import { Tools } from "./tools/Tools";
 
 export function DesktopWorkspace(props: { isConfirming: () => boolean; onRunningChange: (count: number) => void }) {
-  let serial = 0;
-  function newTab(): LocalSession {
-    serial += 1;
-    return { id: `local-${serial}`, title: `终端 ${serial}` };
-  }
-
   const prefs = preferences();
   const links = protocol();
-  const focus = signal(0);
-  const settings = signal(false);
-  const remote = signal(false);
-  const modal = () => props.isConfirming() || settings() || links.prompt() || remote();
-  const openRemote = () => { if (!modal()) remote.set(true); };
-  const openSettings = () => { if (!modal()) { links.openSettings(); settings.set(true); } };
-  const activate = () => focus.update(n => n + 1);
-  const first = newTab();
-  const sessions = signal([first]);
-  const active = signal<string | null>(first.id);
-
-  effect(() => props.onRunningChange(sessions().filter(tab => !tab.ended).length));
-
-  function create() {
-    if (modal()) return;
-    const next = newTab();
-    sessions.update(items => [...items, next]);
-    active.set(next.id);
+  const model = localWorkspace();
+  const timer = signal("");
+  type Dialog = "settings" | "plugins" | "remote" | "ssh" | "tools" | "files" | "backends";
+  const dialog = signal<Dialog>();
+  // Replace tools with settings in one update; don't briefly resume PTY input.
+  function open(name: Dialog, from?: Dialog) {
+    if (props.isConfirming() || dialog() !== from) return;
+    if (name === "settings" || name === "plugins") links.openSettings();
+    dialog.set(name);
   }
-
-  function close(id: string) {
-    if (modal()) return;
-    const index = sessions().findIndex(tab => tab.id === id);
-    if (index < 0) return;
-    const remaining = sessions().filter(tab => tab.id !== id);
-    sessions.set(remaining);
-    if (active() === id) active.set((remaining[index] ?? remaining[index - 1])?.id ?? null);
-  }
-
-  function finish(id: string, status: string) {
-    sessions.update(items => items.map(tab => tab.id === id ? { ...tab, ended: true, title: `${tab.title} · ${status}` } : tab));
-  }
-
-  const modifier = platform.os === "macos" ? "cmd" : "ctrl+shift";
-  const shortcuts = {
-    ...prefs.zoomKeys,
-    "mod+,": openSettings,
-    [`${modifier}+t`]: create,
-    [`${modifier}+w`]: () => { const id = active(); if (id) close(id); },
-  };
-
+  const filesEnabled = () => !!prefs.enabledPlugins()?.includes("file-transfer");
+  const files = () => { if (filesEnabled()) open("files"); };
+  const tools = () => dialog() === "tools" || dialog() === "files";
+  const close = () => dialog.set(undefined);
+  const settings = () => open("settings");
+  effect(() => props.onRunningChange(model.running()));
   return (
     <View class="flex-1 min-w-0 min-h-0">
-      <Workspace sessions={sessions()} active={active()} onCreate={create} onSelect={active.set} onClose={close}
-        onRemote={platform.os === "linux" ? openRemote : undefined}
-        onActivate={activate} onSettings={openSettings} shortcuts={shortcuts} shortcutsBlocked={modal}>
-        <Each of={sessions()} key={tab => tab.id}>
-          {tab => <LocalPane fontSize={prefs.font()} maple={prefs.face.value() === "maple"} palette={prefs.themes.patch()}
-            id={tab().id} selected={active() === tab().id} suspended={remote()}
-            focusRequest={focus()} onFinish={finish} />}
-        </Each>
-      </Workspace>
+      <TerminalWorkspace model={model} suspended={!!dialog()} isConfirming={props.isConfirming}
+        renderPane={pane => pane.pane.backend === "hc" || pane.pane.backend === "herdr"
+          ? <ManagedPane {...pane} prefs={prefs} onFiles={files} /> : <LocalPane {...pane} prefs={prefs} onFiles={files} />}
+        onBackends={() => open("backends")} onFiles={filesEnabled() ? files : undefined}
+        shortcuts={{ ...prefs.zoomKeys, "mod+,": settings }} onSettings={settings}
+        onSsh={() => open("ssh")} onTools={() => open("tools")} timer={timer()}
+        onRemote={links.received() ? () => open("remote") : undefined} />
       <Toaster />
-      <ProtocolPrompt model={links} onDismiss={activate} />
-      <Settings prefs={prefs} protocol={links} open={settings()} onClose={() => { settings.set(false); activate(); }} />
-      <RemotePanel open={remote()} onClose={() => { remote.set(false); activate(); }} />
+      <Settings prefs={prefs} protocol={links} open={dialog() === "settings" || dialog() === "plugins"}
+        initialCategory={dialog() === "plugins" ? "plugins" : "appearance"} onClose={close} />
+      <SshProfiles open={dialog() === "ssh"} onClose={close} onConnect={profile => {
+        if (dialog() !== "ssh" || props.isConfirming()) return;
+        model.create(profile);
+        close();
+      }} />
+      <Backends open={dialog() === "backends"} current={model.current()?.backend ?? "pty"} onClose={close}
+        layouts={model.layouts} edit={(...args) => managedSessions.edit(...args)} list={backend => managedSessions.list(backend)} onCreate={(backend, id, label) => {
+          if (dialog() !== "backends" || props.isConfirming()) return;
+          model.create(undefined, backend, id, label);
+          close();
+        }} />
+      <Tools open={tools()} showFiles={dialog() === "files"} filePort={model.filePort} onClose={() => { if (tools()) close(); }}
+        openZellij={(name, create) => {
+          if (!tools() || props.isConfirming() || !prefs.enabledPlugins()?.includes("zellij")) return;
+          model.openZellij(name, create);
+          close();
+        }}
+        onManage={() => { if (tools()) open("plugins", dialog()); }} bridge={desktopPlugins} onBadge={timer.set}
+        enabled={prefs.enabledPlugins()} quoteSelection={model.quoteSelection}
+        tabs={model.state().tabs.length} panes={model.state().panes.length} running={model.running()}
+        cols={model.current()?.grid?.cols ?? 0} rows={model.current()?.grid?.rows ?? 0}
+        fontSize={prefs.font()} theme={prefs.themes.selected()?.label ?? "默认"} />
+      <RemotePanel filesEnabled={filesEnabled()} open={dialog() === "remote"} onClose={close} />
     </View>
   );
 }

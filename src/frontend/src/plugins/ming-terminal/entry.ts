@@ -47,8 +47,14 @@ export function createEntry(resources: EntryResources): PluginEntry {
         if (hub) controller.state().hub = hub.value;
         const approve = tool.querySelector<HTMLButtonElement>('[data-share="approve"]');
         if (approve) {
-          approve.disabled = !field("verified")?.checked;
-          approve.textContent = tr(field("operate")?.checked ? "plugin.mingTerminal.approveOperate" : "plugin.mingTerminal.approveRead");
+          const operate = field("operate")?.checked;
+          const files = field("files");
+          if (files) {
+            files.disabled = controller.state().busy || !operate;
+            if (files.disabled) files.checked = false;
+          }
+          approve.disabled = controller.state().busy || !field("verified")?.checked;
+          approve.textContent = tr(operate ? "plugin.mingTerminal.approveOperate" : "plugin.mingTerminal.approveRead");
         }
       };
       tool.onclick = event => {
@@ -56,7 +62,9 @@ export function createEntry(resources: EntryResources): PluginEntry {
         if (!button || button.disabled || !root.contains(button) || !active()) return;
         const action = button.dataset.share!;
         if (action === "forget" && !window.confirm(tr("plugin.mingTerminal.confirmForget"))) return;
-        void controller.act(action, { verified: field("verified")?.checked, operate: field("operate")?.checked });
+        void controller.act(action, {
+          verified: field("verified")?.checked, operate: field("operate")?.checked, files: field("files")?.checked,
+        });
       };
       if (timer !== undefined) return;
       // The tool host replaces its body on tab switches and hides the whole

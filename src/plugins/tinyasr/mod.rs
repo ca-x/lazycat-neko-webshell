@@ -15,7 +15,10 @@ use neko_plugin::{
 use serde_json::json;
 use tokio::sync::Mutex;
 
-use crate::plugin::asr::audio;
+use crate::plugin::asr::{
+    audio,
+    model::{download, verify},
+};
 pub(crate) use upload::upload;
 
 const ID: &str = "tinyasr";

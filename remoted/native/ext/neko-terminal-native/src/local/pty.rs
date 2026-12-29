@@ -1,5 +1,5 @@
-//! One owner and two bounded queues per local tab. No URL, shell argument,
-//! remote transport, or TSX input method can supply the program to run.
+//! One owner and two bounded queues per local PTY. Only the system shell
+//! and the validated OpenSSH and Zellij launchers can start a process.
 use async_channel::{Receiver, Sender};
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use std::{
@@ -17,9 +17,24 @@ use std::os::unix::net::UnixStream;
 #[cfg(windows)]
 use std::sync::mpsc;
 
+mod status;
+pub(super) use status::Program;
+use status::Status;
+
+/// Ghostty multiplexes committed text, paste, key events and terminal replies
+/// on Data. Only classify unambiguous typing here: don't swallow VT reports
+/// (including DSR and focus out) just because a pane lost the selection.
+pub(super) fn is_typing(data: &[u8]) -> bool {
+    !data.starts_with(b"\x1b")
+        || data == b"\x1b"
+        || data.starts_with(b"\x1b[200~")
+        || (data.starts_with(b"\x1b[13") && data.ends_with(b"u"))
+}
+
 pub(super) enum Output {
     Started,
     Bytes(Vec<u8>),
+    Program(Option<Program>),
     Exited(u32),
     Failed,
 }
@@ -101,14 +116,21 @@ impl Pty {
         if let Some(home) = std::env::var_os("USERPROFILE") {
             shell.cwd(home);
         }
+        Self::start(size, shell)
+    }
+
+    pub(super) fn launch_program(
+        size: PtySize,
+        command: CommandBuilder,
+    ) -> io::Result<(Self, Receiver<Output>)> {
+        Self::start(size, command)
+    }
+
+    fn start(size: PtySize, mut shell: CommandBuilder) -> io::Result<(Self, Receiver<Output>)> {
         shell.env("TERM", "xterm-256color");
         shell.env("COLORTERM", "truecolor");
         shell.env_remove("LINES");
         shell.env_remove("COLUMNS");
-        Self::start(size, shell)
-    }
-
-    fn start(size: PtySize, shell: CommandBuilder) -> io::Result<(Self, Receiver<Output>)> {
         let queue = Arc::new(Mutex::new(Queue::default()));
         #[cfg(windows)]
         let (wake, read) = mpsc::sync_channel(1);
@@ -185,7 +207,9 @@ impl Worker {
         }
         let mut child = pair.slave.spawn_command(shell).ok()?;
         drop(pair.slave);
-        let result = self.pump(pair.master, child.as_mut());
+        let mut status = Status::default();
+        status.resize(size);
+        let result = self.pump(pair.master, child.as_mut(), status);
         if result.is_none() && !matches!(child.try_wait(), Ok(Some(_))) {
             let _ = child.kill();
             let _ = child.wait();
@@ -194,7 +218,12 @@ impl Worker {
     }
 
     #[cfg(unix)]
-    fn pump(&self, master: Box<dyn MasterPty + Send>, child: &mut dyn Child) -> Option<u32> {
+    fn pump(
+        &self,
+        master: Box<dyn MasterPty + Send>,
+        child: &mut dyn Child,
+        mut status: Status,
+    ) -> Option<u32> {
         use nix::{
             fcntl::{FcntlArg, OFlag, fcntl},
             poll::{PollFd, PollFlags, poll},
@@ -226,10 +255,13 @@ impl Worker {
             match poll(&mut fds, if exit.is_some() { 0u16 } else { 200u16 }) {
                 Err(nix::errno::Errno::EINTR) => continue,
                 Err(_) => return None,
-                Ok(0) if exit.is_none() => continue,
-                Ok(0) => return exit,
+                Ok(0) if exit.is_some() => return exit,
                 Ok(_) => {}
             }
+            // Also sample on idle polls: a wrapper can exec an agent (or a
+            // job return to the shell) without writing another byte.
+            #[cfg(target_os = "linux")]
+            status.foreground(master.as_ref());
             let ready = fds[0].revents()?;
             if fds[1].revents()?.contains(PollFlags::POLLIN) {
                 let _ = (&self.wake).read(&mut [0; 256]);
@@ -237,24 +269,24 @@ impl Worker {
             if ready.intersects(PollFlags::POLLIN | PollFlags::POLLHUP | PollFlags::POLLERR) {
                 match file.read(&mut block) {
                     Ok(0) => break,
-                    Ok(n) => self
-                        .events
-                        .send_blocking(Output::Bytes(block[..n].to_owned()))
-                        .ok()?,
+                    Ok(n) => {
+                        status.observe(&block[..n]);
+                        self.events
+                            .send_blocking(Output::Bytes(block[..n].to_vec()))
+                            .ok()?;
+                    }
                     Err(error) if error.raw_os_error() == Some(nix::libc::EIO) => break,
                     Err(error) if retry(&error) => {}
                     Err(_) => return None,
                 }
             }
-            if exit.is_some() {
-                continue;
-            }
-            while !self.closed.load(Ordering::Acquire) {
+            while exit.is_none() && !self.closed.load(Ordering::Acquire) {
                 if offset == pending.len() {
                     let command = self.queue.lock().ok()?.pop();
                     match command {
                         Some(Command::Resize(size)) => {
                             master.resize(size).ok()?;
+                            status.resize(size);
                             continue;
                         }
                         Some(Command::Input(bytes)) => {
@@ -269,11 +301,15 @@ impl Worker {
                 }
                 match file.write(&pending[offset..]) {
                     Ok(0) => return None,
-                    Ok(n) => offset += n,
+                    Ok(n) => {
+                        status.input(&pending, offset..offset + n);
+                        offset += n;
+                    }
                     Err(error) if retry(&error) => break,
                     Err(_) => return None,
                 }
             }
+            status.publish(&self.events);
         }
         // The kernel can signal PTY EOF before waitpid observes the child.
         // Do not turn an orderly `exit N` into a transport error, or block
@@ -291,13 +327,22 @@ impl Worker {
     }
 
     #[cfg(windows)]
-    fn pump(&self, master: Box<dyn MasterPty + Send>, child: &mut dyn Child) -> Option<u32> {
+    fn pump(
+        &self,
+        master: Box<dyn MasterPty + Send>,
+        child: &mut dyn Child,
+        status: Status,
+    ) -> Option<u32> {
         use std::time::Duration;
         // ConPTY uses synchronous pipes. Keep draining output while closing
         // the console, even if the writer is blocked in a large paste.
         let mut reader = master.try_clone_reader().ok()?;
         let mut writer = master.take_writer().ok()?;
         self.events.send_blocking(Output::Started).ok()?;
+        // ConPTY has no foreground detector. Share the portable tracker only
+        // between the pipe workers, never across a pipe read/write or with UI.
+        let status = Arc::new(Mutex::new(status));
+        let read_status = status.clone();
         let events = self.events.clone();
         let read = thread::Builder::new()
             .name("conpty-read".into())
@@ -307,7 +352,10 @@ impl Worker {
                     match reader.read(&mut block) {
                         Ok(0) => return true,
                         Ok(n) => {
+                            let mut status = read_status.lock().unwrap();
+                            status.observe(&block[..n]);
                             let _ = events.send_blocking(Output::Bytes(block[..n].to_vec()));
+                            status.publish(&events);
                         }
                         Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
                         Err(error) => return error.kind() == io::ErrorKind::BrokenPipe,
@@ -317,6 +365,7 @@ impl Worker {
             .ok()?;
         let (send, receive) = mpsc::sync_channel::<Vec<u8>>(1);
         let closed = self.closed.clone();
+        let events = self.events.clone();
         let write = thread::Builder::new()
             .name("conpty-write".into())
             .spawn(move || {
@@ -324,6 +373,12 @@ impl Worker {
                     if closed.load(Ordering::Acquire) || writer.write_all(&bytes).is_err() {
                         break;
                     }
+                    let mut status = status.lock().unwrap();
+                    if closed.load(Ordering::Acquire) {
+                        break;
+                    }
+                    status.input(&bytes, 0..bytes.len());
+                    status.publish(&events);
                 }
             })
             .ok()?;
@@ -367,6 +422,8 @@ fn retry(error: &io::Error) -> bool {
     )
 }
 
+#[cfg(test)]
+mod status_tests;
 #[cfg(test)]
 #[path = "pty_tests.rs"]
 mod tests;

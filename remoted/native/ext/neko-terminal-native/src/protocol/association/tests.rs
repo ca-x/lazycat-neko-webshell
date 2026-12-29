@@ -46,7 +46,18 @@ fn app(id: &str, scheme: &str, exe: &Path) -> PathBuf {
         .unwrap()
         .set_as_default_for_type(&format!("x-scheme-handler/{scheme}"))
         .unwrap();
-    file
+    // This helper simulates a different application changing the association.
+    // Start testing our own actions only once GIO sees that external change.
+    for _ in 0..100 {
+        if gio::AppInfo::default_for_uri_scheme(scheme)
+            .and_then(|app| app.id())
+            .is_some_and(|selected| selected == id)
+        {
+            return file;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("GIO did not observe the {scheme} test fixture");
 }
 
 fn xdg_child(root: &Path) {

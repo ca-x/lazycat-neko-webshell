@@ -10,8 +10,7 @@ use neko_plugin::PluginError;
 use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
 
-use super::{failed, recognizer};
-use crate::plugin::asr::model::{download, verify};
+use super::{download, failed, recognizer, verify};
 
 pub(super) const SOURCE: &str = "https://raw.githubusercontent.com/dkaraush/tinyasr/8bdecc4d2bdd3eb53f3c7961372f8b102ea86dd0/models/";
 const ACTIVE: &str = "active.json";

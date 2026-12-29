@@ -1,7 +1,7 @@
-import { mount, Scroll, Storage } from "nsh";
-import { Toaster } from "nsh-longbridge";
+import { mount, Scroll, Storage, Text } from "nsh";
+import { Button, Toaster } from "nsh-longbridge";
 import { protocol } from "./protocol";
-import { ProtocolPrompt, ProtocolSettings } from "./ProtocolSettings";
+import { ProtocolSettings } from "./ProtocolSettings";
 
 // The settings model, not a real desktop, owns the test's choices.
 mount(() => {
@@ -22,7 +22,8 @@ mount(() => {
   return (
     <Scroll class="flex-1" contentClass="p-3">
       <ProtocolSettings model={model} />
-      <ProtocolPrompt model={model} onDismiss={() => {}} />
+      <Button onPress={model.openSettings}>打开设置</Button>
+      <If when={model.received()}><Text>远程终端入口</Text></If>
       <Toaster />
     </Scroll>
   );

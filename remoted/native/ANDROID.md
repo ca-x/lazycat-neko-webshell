@@ -39,8 +39,10 @@ SDK、NDK 和 JDK，按 SHA-256 校验 Zig、NSH CLI，再运行同一个完整�
   ABI 由命令行 `--abi arm64-v8a` 限定，不需要在共享清单配置。
 - 快照保留 `remoted/Cargo.toml`、`Cargo.lock`、`protocol/`、`transport/` 和 `direct/`，
   以便 Cargo 解析完整工作区。Linux 宿主描述器需要 `remoted/direct`，Android 目标不链接直连客户端。
-  只读复用原路径的界面主题、`remoted/themes/catalog.json` 和仓库根
-  `src/frontend/public/fonts/`，不构建旧客户端。不能只 checkout `remoted/native`。
+  只读复用原路径的界面主题、`remoted/client/src/ui/icons/agents/`、`remoted/themes/catalog.json` 和
+  `src/frontend/public/fonts/`。宿主描述器和共享 TSX 还需 `crates/{program-status,plugin}`、
+  `src/plugins/{ai_chat,pomodoro,terminal_diagnostics,tinyasr}`、`src/plugin/asr/model.rs` 与 `src/frontend/src/{herdr-activity,herdr-agent-icons}.ts`。
+  Linux 构建机的 NSH describe 需要 ALSA 开发包（`libasound2-dev`）。不构建旧客户端，Android 目标不启动桌面插件运行时，也不包含桌面录音或解码器。不能只 checkout `remoted/native`。
 - `nsh-core` 0.10.1、`nsh-ghostty` 0.10.0、`ghostty-vt` / `ghostty-vt-sys`
   0.9.0+ghostty-vt.1.0.1。该版 `ghostty-vt-sys` 的目标映射不含 Android。
   脚本按 `GHOSTTY.lock` 校验官方源码和依赖，用 Zig 按 Android API 26 和 NDK

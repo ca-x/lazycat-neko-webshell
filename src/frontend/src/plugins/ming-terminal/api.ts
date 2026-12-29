@@ -4,7 +4,7 @@ import type { ShareTarget } from "./target.ts";
 export type ShareRequest =
   | { action: "status" | "stop" | "invite" | "revoke" | "forget" }
   | ({ action: "start"; hub?: string } & ShareTarget)
-  | { action: "approve"; request: string; operate: boolean }
+  | { action: "approve"; request: string; operate: boolean; files?: true }
   | { action: "reject"; request: string };
 
 export type ShareStatus = Partial<ShareTarget> & {
@@ -15,7 +15,7 @@ export type ShareStatus = Partial<ShareTarget> & {
   hostFingerprint?: string;
   invitation?: string;
   pending?: { request: string; fingerprint: string };
-  paired?: { fingerprint: string; operate: boolean };
+  paired?: { fingerprint: string; operate: boolean; files?: boolean };
   connected?: boolean;
 };
 
@@ -44,7 +44,9 @@ export async function requestShare(request: ShareRequest): Promise<ShareStatus> 
       .some(field => field != null && typeof field !== "string")
     || (value.hostFingerprint != null && !present(value.hostFingerprint))
     || (value.pending != null && (!present(value.pending.request) || !present(value.pending.fingerprint) || value.paired))
-    || (value.paired != null && (!present(value.paired.fingerprint) || typeof value.paired.operate !== "boolean"))
+    || (value.paired != null && (!present(value.paired.fingerprint) || typeof value.paired.operate !== "boolean"
+      || (value.paired.files !== undefined && typeof value.paired.files !== "boolean")
+      || (value.paired.files && !value.paired.operate)))
     || (value.connected != null && typeof value.connected !== "boolean")) {
     throw new Error("Invalid sharing status");
   }

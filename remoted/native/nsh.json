@@ -2,12 +2,16 @@
   "name": "neko-terminal",
   "localizedNames": {"zh-Hans": "小橘终端"},
   "id": "com.lazycat.neko.terminal",
-  "version": "0.1.0",
-  "build": 1,
+  "version": "0.2.0",
+  "build": 2,
   "singleInstance": true,
   "appearance": "system",
   "theme": "../client/src/ui/theme.json",
   "icon": "assets/neko.png",
+  "macos": {
+    "infoPlist": {"NSMicrophoneUsageDescription": "点击听写时使用麦克风，TinyASR 在本机将语音转成草稿，不上传录音。"},
+    "entitlements": {"com.apple.security.device.audio-input": true}
+  },
   "android": {
     "targetSdk": 35,
     "allowBackup": false

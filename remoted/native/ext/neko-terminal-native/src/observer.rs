@@ -12,15 +12,19 @@ pub(super) struct Grid {
 }
 
 impl Grid {
+    // Keep in sync with MAX_COLS / MAX_ROWS in the provider's src/config.rs.
+    pub(super) const MAX_COLS: u16 = 500;
+    pub(super) const MAX_ROWS: u16 = 200;
+
     pub(super) fn new(cols: u16, rows: u16) -> Option<Self> {
-        // Keep in sync with MAX_COLS / MAX_ROWS in the provider's src/config.rs.
-        matches!((cols, rows), (1..=500, 1..=200)).then_some(Self { cols, rows })
+        matches!((cols, rows), (1..=Self::MAX_COLS, 1..=Self::MAX_ROWS))
+            .then_some(Self { cols, rows })
     }
 }
 
 pub(super) struct Observer {
     engine: GhosttyEngine,
-    dark: bool,
+    auto_dark: Option<bool>,
 }
 
 impl Observer {
@@ -44,7 +48,10 @@ impl Observer {
         let mut engine = GhosttyEngine::new(grid.cols, grid.rows, 2_000, theme);
         engine.set_clipboard_read_allowed(false);
         engine.set_clipboard_write_allowed(false);
-        Self { engine, dark }
+        Self {
+            engine,
+            auto_dark: Some(dark),
+        }
     }
 
     pub(super) fn observe(&mut self, bytes: &[u8]) {
@@ -66,13 +73,29 @@ impl Observer {
     }
 
     pub(super) fn paint(&mut self, width: f32, height: f32, dark: bool) -> Painter {
-        if self.dark != dark {
+        if self.auto_dark != Some(dark) {
             self.engine
                 .set_theme(TerminalTheme::from_name(TerminalThemeName::Auto, dark));
-            self.dark = dark;
+            self.auto_dark = Some(dark);
         }
+        self.paint_metrics(PaintMetrics {
+            font_family: crate::assets::FAMILY.to_owned(),
+            width,
+            height,
+            ..Default::default()
+        })
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+    pub(super) fn paint_styled(&mut self, metrics: PaintMetrics, theme: TerminalTheme) -> Painter {
+        self.auto_dark = None;
+        self.engine.set_theme(theme);
+        self.paint_metrics(metrics)
+    }
+
+    fn paint_metrics(&mut self, metrics: PaintMetrics) -> Painter {
         let frame = self.engine.frame();
-        let metrics = fit(&frame, width, height);
+        let metrics = fit(&frame, metrics);
         let mut overlay = PaintOverlay::new(self.engine.theme());
         overlay.focused = false;
         paint_frame(&frame, &metrics, &overlay)
@@ -80,15 +103,10 @@ impl Observer {
 }
 
 // Fit the logical grid at up to 1:1. Never reflow a remote screen to fit a canvas.
-fn fit(frame: &TerminalFrame, width: f32, height: f32) -> PaintMetrics {
-    let mut metrics = PaintMetrics {
-        font_family: crate::assets::FAMILY.to_owned(),
-        width,
-        height,
-        ..Default::default()
-    };
-    let scale = (width / (metrics.cell_width * f32::from(frame.cols) + metrics.padding * 2.0))
-        .min(height / (metrics.line_height * f32::from(frame.rows) + metrics.padding * 2.0))
+fn fit(frame: &TerminalFrame, mut metrics: PaintMetrics) -> PaintMetrics {
+    let scale = (metrics.width
+        / (metrics.cell_width * f32::from(frame.cols) + metrics.padding * 2.0))
+        .min(metrics.height / (metrics.line_height * f32::from(frame.rows) + metrics.padding * 2.0))
         .min(1.0);
     metrics.cell_width *= scale;
     metrics.line_height *= scale;
@@ -137,7 +155,14 @@ mod tests {
             assert_eq!((frame.cols, frame.rows), (100, 30));
             assert_eq!(line(&frame, 0), "共享终端");
             assert_eq!(frame.cursor.col, 8);
-            let m = fit(&frame, width, height);
+            let m = fit(
+                &frame,
+                PaintMetrics {
+                    width,
+                    height,
+                    ..Default::default()
+                },
+            );
             assert!(m.cell_width * 100. + 2. * m.padding <= width + 0.01);
             assert!(m.line_height * 30. + 2. * m.padding <= height + 0.01);
         }

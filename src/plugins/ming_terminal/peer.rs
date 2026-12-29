@@ -20,6 +20,7 @@ use tokio::{
     time::{self, timeout},
 };
 use tokio_util::sync::CancellationToken;
+mod upload;
 
 const EXPIRY: Duration = Duration::from_secs(300);
 const IDLE: Duration = Duration::from_secs(15);
@@ -35,11 +36,24 @@ impl Deadline {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Permission {
+    View,
+    Operate,
+    Upload,
+}
+
 #[derive(Clone)]
 struct Grant {
     viewer: [u8; 32],
-    operate: bool,
+    permission: Permission,
     revoked: CancellationToken,
+}
+
+impl Grant {
+    fn operate(&self) -> bool {
+        self.permission != Permission::View && !self.revoked.is_cancelled()
+    }
 }
 
 enum Gate {
@@ -98,8 +112,10 @@ impl Access {
                 status["pending"] = json!({"request":request,"fingerprint":fingerprint(viewer)});
             }
             Gate::Approved(grant) => {
-                status["paired"] =
-                    json!({"fingerprint":fingerprint(&grant.viewer),"operate":grant.operate});
+                status["paired"] = json!({
+                    "fingerprint":fingerprint(&grant.viewer), "operate":grant.operate(),
+                    "files":grant.permission == Permission::Upload,
+                });
                 status["connected"] = json!(self.0.slot.available_permits() == 0);
             }
             _ => {}
@@ -132,7 +148,7 @@ impl Access {
         Ok(())
     }
 
-    pub(super) fn decide(&self, request: &str, approve: bool, operate: bool) -> Result<()> {
+    pub(super) fn decide(&self, request: &str, approval: Option<Permission>) -> Result<()> {
         let mut gate = self.gate();
         let Gate::Pending {
             request: current,
@@ -143,10 +159,10 @@ impl Access {
             anyhow::bail!("配对请求已失效")
         };
         ensure!(request == current, "配对请求已变化");
-        *gate = if approve {
+        *gate = if let Some(permission) = approval {
             Gate::Approved(Grant {
                 viewer: *viewer,
-                operate,
+                permission,
                 revoked: CancellationToken::new(),
             })
         } else {
@@ -171,7 +187,9 @@ impl Access {
     ) -> Result<()> {
         socket.set_nonblocking(true)?;
         let socket = tokio::net::TcpStream::from_std(socket)?;
-        match Incoming::read(socket).await? {
+        let incoming = Incoming::read(socket).await?;
+        let files = matches!(incoming, Incoming::ConnectFiles(_));
+        match incoming {
             Incoming::Pair(socket) => {
                 let Gate::Invitation { code, .. } = *self.gate() else {
                     anyhow::bail!("no invitation")
@@ -181,7 +199,7 @@ impl Access {
                 })
                 .await
             }
-            Incoming::Connect(socket) => {
+            Incoming::Connect(socket) | Incoming::ConnectFiles(socket) => {
                 let grant = match &*self.gate() {
                     Gate::Approved(grant) => grant.clone(),
                     _ => anyhow::bail!("not paired"),
@@ -194,7 +212,7 @@ impl Access {
                         let server = Server::accept(socket, binding, &self.0.host, &grant.viewer).await?;
                         let _slot = self.0.slot.try_acquire()?;
                         let pane = timeout(IDLE, source.attach()).await??;
-                        session(server, pane, &source, &grant).await
+                        session(server, pane, &source, &grant, files).await
                     } => result,
                 }
             }
@@ -211,7 +229,9 @@ async fn session(
     mut pane: Attached,
     source: &Source,
     grant: &Grant,
+    files: bool,
 ) -> Result<()> {
+    let mut uploads = upload::Uploads::default();
     let mut sequence = 0u64;
     let mut live = false;
     let mut lease = 0;
@@ -219,15 +239,21 @@ async fn session(
     let mut last = time::Instant::now();
     let mut tick = time::interval(Duration::from_millis(250));
     tick.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
-    access(&mut server, grant.operate, 0).await?;
+    access(&mut server, grant.operate(), 0).await?;
     loop {
         ensure!(last.elapsed() < IDLE && !grant.revoked.is_cancelled());
         tokio::select! {
             _ = tick.tick() => {
                 if lease != 0 && !pane.controls() {
+                    uploads.release();
                     pane.control(false)?;
                     lease = 0;
-                    access(&mut server, grant.operate, 0).await?;
+                    access(&mut server, grant.operate(), 0).await?;
+                }
+            }
+            reply = uploads.next() => {
+                if let Some(reply) = reply {
+                    server.send(reply).await?;
                 }
             }
             event = pane.next() => {
@@ -246,19 +272,23 @@ async fn session(
                     Command::Ping {} => server.send(Message::Pong {}).await?,
                     Command::Control { take } => {
                         if take {
-                            ensure!(grant.operate && live && lease == 0);
+                            ensure!(grant.operate() && live && lease == 0);
                             timeout(IDLE, source.validate()).await??;
                             ensure!(last.elapsed() < IDLE && !grant.revoked.is_cancelled() && pane.control(true)?);
                             generation = generation.checked_add(1).context("control exhausted")?;
                             lease = generation;
+                            if files {
+                                uploads.acquire(lease, &pane, grant);
+                            }
                         } else {
+                            uploads.release();
                             pane.control(false)?;
                             lease = 0;
                         }
-                        access(&mut server, grant.operate, lease).await?;
+                        access(&mut server, grant.operate(), lease).await?;
                     }
                     Command::Input { lease: claimed, data } => {
-                        ensure!(grant.operate && live && lease != 0 && claimed == lease && pane.controls());
+                        ensure!(grant.operate() && live && lease != 0 && claimed == lease && pane.controls());
                         let data = decode(&data, 4096)?;
                         ensure!(!data.is_empty());
                         timeout(IDLE, source.validate()).await??;
@@ -266,6 +296,12 @@ async fn session(
                         // if it arrived before the current authorization check.
                         ensure!(!grant.revoked.is_cancelled() && pane.controls() && last.elapsed() < IDLE);
                         pane.input(data).await?;
+                    }
+                    command => {
+                        // Never send a new record to an NT1C viewer, even in error.
+                        if files && let Some(reply) = uploads.request(command) {
+                            server.send(reply).await?;
+                        }
                     }
                 }
             }

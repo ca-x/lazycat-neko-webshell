@@ -6,6 +6,10 @@
 默认验证使用较低优化级别、关闭 runner 的 LTO，不上传产物。勾选 `package`（本地：追加
 `--release`）则保留 NSH runner 的发布优化，工作流只上传通过验证的 ZIP，保留 3 天。
 
+本机 Shell 使用 ConPTY。使用 SSH 和 SFTP 需安装系统 OpenSSH 客户端（`System32\OpenSSH\ssh.exe`）。
+本机引用保留 Windows 路径；SSH 窗格通过独立的 SFTP 连接[浏览目录、上传和下载](README.md#文件传输)，需要受信任的目标和免交互公钥登录。引用已有文件或上传结果时使用远端绝对路径，按目标 Shell 选择引号。下载通过系统另存对话框保存新文件，不将本机盘符路径贴到远端。
+hc 与 Herdr 是可选的本机后端，分别需要 `PATH` 上的 `hc.exe` 或 `herdr.exe`，后者需已有运行中的服务。Windows 尚不提供 Linux 鸣台直连。
+
 ## 在 Windows 上复现
 
 准备 Python 3.11+、Rust 1.101.0 MSVC、Visual Studio 的 x64 C++ 工具和 Windows SDK。
@@ -24,19 +28,23 @@ NSH 选定的 TypeScript 和 Ghostty 归档。脚本不修改全局工具链配�
 
 1. 按仓库层级暂存 `remoted/native`、`remoted/{Cargo.toml,Cargo.lock,protocol,transport,direct,themes}`，
    保留工作区成员和版本继承关系。Cargo 解析依赖时需要 `remoted/direct`，但 Windows
-   目标不链接 Linux 直连客户端。旧客户端只读取 `client/src/ui/theme.json`；
-   另从仓库根的 `src/frontend/public/fonts` 复制三个 TTF 和各自的许可。不复制 `.nsh`、
+   目标不链接 Linux 直连客户端。旧客户端只读取 `client/src/ui/theme.json` 与 `client/src/ui/icons/agents/`。
+   还要保留 `crates/{program-status,plugin,hc-client}`、`src/plugins/{ai_chat,file_transfer,pomodoro,terminal_diagnostics,tinyasr}`、
+   `src/plugin/asr/model.rs`、`src/herdr/native_input.rs`、`src/herdr_socket_contract.json`、
+   `remoted/host/src/hc/{launch.rs,fixture.py}`、`remoted/host/src/herdr/transport.rs`、
+   `src/frontend/src/{herdr-activity,herdr-agent-icons}.ts`，从 `src/frontend/public/fonts` 复制三个 TTF 和各自的许可。不复制 `.nsh`、
    `target`、本地 Cargo 配置或旧客户端代码。
 2. Windows 执行扩展的 `cargo test --locked`（含真实 `cmd.exe` / ConPTY 的双会话、退出和
    关闭测试），再执行 `nsh check` 和 `nsh package --target windows`。
-3. 检查 `out/neko-terminal.zip` 的 CRC、AMD64 PE32+
+3. `tools/tinyasr.py` 从仓库根工作区构建 `neko-tinyasr.exe`，加上四份许可后重建 ZIP；若 NSH 已生成安装程序，也用 Inno Setup 重新编译。语言包不预装。
+4. 检查解码器及其许可、`out/neko-terminal.zip` 的 CRC、AMD64 PE32+
    GUI 程序、应用名 `neko-terminal`、ID `com.lazycat.neko.terminal`、版本、bundle、
-   由 `assets/neko.png` 生成的 ICO，以及 `themes/catalog.json`、字体和许可的逐字节内容。工作流还核对 EXE
+   由 `assets/neko.png` 生成的 ICO，以及 Agent SVG、`themes/catalog.json`、字体和许可的逐字节内容。工作流还核对 EXE
    内嵌的产品名和版本。不会启动 GUI 或安装程序；实际窗口、输入法和终端交互仍需实机验收。
 
 ## Linux 交叉验证
 
-使用同版本的 Linux NSH CLI 和 Rust，准备 `x86_64-pc-windows-msvc` 标准库、
+使用同版本的 Linux NSH CLI 和 Rust，准备宿主 ALSA 开发包（`libasound2-dev`）、 `x86_64-pc-windows-msvc` 标准库、
 `cargo-xwin`（验证用 0.25.0）、`clang-cl`、`lld-link`、Windows SDK/CRT 及 Zig 0.17.1。
 先按 `cargo-xwin` 的说明准备好已获许可的 SDK 缓存；`XWIN_CACHE_DIR` 可指定缓存目录。
 

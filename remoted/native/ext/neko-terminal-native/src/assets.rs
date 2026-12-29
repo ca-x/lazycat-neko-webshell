@@ -25,6 +25,22 @@ macro_rules! asset {
     };
 }
 
+// Reuse the offline monochrome marks shipped by the original native client.
+// Only known keys from the shared Herdr alias table select one of these files.
+macro_rules! agent_icons {
+    ($($key:literal),+ $(,)?) => {
+        &[$(AssetFile {
+            uri: concat!("asset:/@neko-terminal-native/agents/", $key, ".svg"),
+            source: if cfg!(debug_assertions) || nsh_core::element::DECLARATIONS {
+                Some(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../client/src/ui/icons/agents/", $key, ".svg"))
+            } else {
+                None
+            },
+            kind: AssetKind::File,
+        }),+]
+    };
+}
+
 pub fn register(registry: &mut Registry) {
     const FILES: &[AssetFile] = &[
         AssetFile {
@@ -46,5 +62,27 @@ pub fn register(registry: &mut Registry) {
         asset!(File, "licenses", "NerdFontsSymbolsOnly-LICENSE.txt"),
         asset!(File, "preinstalled", "MapleMono-NF-CN-LICENSE.txt"),
     ];
-    registry.assets(FILES);
+    const AGENTS: &[AssetFile] = agent_icons!(
+        "amp",
+        "antigravity",
+        "claudecode",
+        "cline",
+        "codex",
+        "copilot",
+        "cursor",
+        "devin",
+        "geminicli",
+        "goose",
+        "grok",
+        "hermesagent",
+        "kilocode",
+        "kimi",
+        "kiro",
+        "mastra",
+        "opencode",
+        "pi",
+        "qoder",
+        "qwen",
+    );
+    registry.assets(FILES).assets(AGENTS);
 }
